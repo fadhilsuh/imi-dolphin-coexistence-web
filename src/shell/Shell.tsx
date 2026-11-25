@@ -70,10 +70,10 @@ function NameDialog({ current, onClose, onSaved }: { current: string; onClose: (
 }
 
 /** A modal dialog: Escape closes, focus starts inside. */
-export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+export function Dialog({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [onClose]);
   return <div className="backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-    <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-title"><h2 id="dlg-title" className="h2">{title}</h2>{children}</div></div>;
+    <div className={`dialog${wide ? ' dialog-wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby="dlg-title"><h2 id="dlg-title" className="h2">{title}</h2>{children}</div></div>;
 }
 
 /** The first page after sign-in (AC-PRV-16, -17): one network → its board; several → "Your networks". */

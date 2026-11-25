@@ -8,6 +8,7 @@ import { timeText } from '../lib/time';
 import { StatCard } from '../components/ui/stat-card-clean';
 import { Icon } from '../components/icons';
 import { CopyLink } from '../components/CopyLink';
+import { Capabilities } from './Capabilities';
 import { downloadCsv, LoadError, Loading, STATE, useLoad, useNet, useTitle, useToast } from './common';
 
 interface Row { id: string; owner_name: string; owner_email: string; branch: string | null; number: string | null; state: string; risk: string; phone_activity: string | null;
@@ -85,19 +86,26 @@ export function Board() {
   );
 }
 
-function AddMember({ networkId, onClose, onAdded }: { networkId: string; onClose: () => void; onAdded: (owner: string, id: string) => void }) {
+export function AddMember({ networkId, onClose, onAdded }: { networkId: string; onClose: () => void; onAdded: (owner: string, id: string) => void }) {
   const [f, setF] = useState({ ownerName: '', ownerEmail: '', branch: '', phone: '' }); const [error, setError] = useState<string | null>(null); const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState<'capabilities' | 'details'>('capabilities'); // what connecting means comes first, then who to invite
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setError(null);
     try { const r = await api<{ id: string }>('POST', `/api/console/networks/${networkId}/members`, f); onAdded(f.ownerName.trim(), r.id); }
     catch (err) { const x = err as ApiError; setError(x.code === 'invite_limit' ? x.message : x.message); } finally { setBusy(false); }
   };
+  if (step === 'capabilities') return <Dialog title="Add member" wide onClose={onClose}>
+    <p className="step-of">Step 1 of 2 · What the member's WhatsApp gets</p>
+    <Capabilities />
+    <div className="row-end"><button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button><button type="button" className="btn btn-primary" onClick={() => setStep('details')}>Continue</button></div>
+  </Dialog>;
   return <Dialog title="Add member" onClose={onClose}><form className="stack" onSubmit={submit}>
+    <p className="step-of">Step 2 of 2 · Owner details</p>
     {(['ownerName:Owner name', 'ownerEmail:Owner email', 'branch:Branch (optional)', 'phone:WhatsApp Business number (optional)'] as const).map((x) => { const [k, l] = x.split(':') as [keyof typeof f, string];
       return <div className="field" key={k}><label htmlFor={k}>{l}</label><input id={k} type={k === 'ownerEmail' ? 'email' : 'text'} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} required={k === 'ownerName' || k === 'ownerEmail'} /></div>; })}
     <p className="hint">The owner receives the invitation email right away.</p>
     {error && <p className="field-error" role="alert">{error}</p>}
-    <div className="row-end"><button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button><button className="btn btn-primary" disabled={busy} aria-busy={busy || undefined}>Add and invite</button></div>
+    <div className="row-end"><button type="button" className="btn btn-secondary" onClick={() => setStep('capabilities')}><Icon name="back" />Back</button><button className="btn btn-primary" disabled={busy} aria-busy={busy || undefined}>Add and invite</button></div>
   </form></Dialog>;
 }
 
