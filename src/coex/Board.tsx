@@ -1,7 +1,7 @@
 // C02 Board and C03 Member page (AC-HLT-01 to -31, AC-NET-03, -10, -12, -13, -16; DT-12 rows 12 to 16, 21 to 23). Filters live in the
 // page address (AC-PRV-56).
 import { useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { api, ApiError } from '../api/client';
 import { Dialog } from '../shell/Shell';
 import { timeText } from '../lib/time';
@@ -20,10 +20,24 @@ interface BoardData { rows: Row[]; counts: { byState: Record<string, number>; by
 const daysAgo = (iso: string | null) => { if (!iso) return ''; const d = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000); return d <= 0 ? 'Today' : d === 1 ? 'Yesterday' : `${d} days ago`; };
 const syncText = (r: Row) => (r.contacts_state === 'not_started' ? 'Contacts requested · History not started' : `Contacts ${r.contacts_count} · ${r.history_declined ? 'History declined' : `History ${r.history_progress}%`}`);
 
+const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() || '').join('') || '?';
+const tone = (id: string) => `tone-${[...id].reduce((n, ch) => n + ch.charCodeAt(0), 0) % 4}`;
+
+/** Contacts and history of a syncing or connected member, as a count and a small progress bar. */
+function SyncCell({ r }: { r: Row }) {
+  if (!['syncing', 'connected'].includes(r.state)) return <span className="muted">None</span>;
+  if (r.contacts_state === 'not_started') return <span className="sub">{syncText(r)}</span>;
+  return <div className="sync-cell">
+    <span className="sync-line"><Icon name="user" size={12} />Contacts {r.contacts_count}</span>
+    {r.history_declined ? <span className="sync-line muted">History declined</span>
+      : <span className="sync-line"><span className="mini-bar" aria-hidden="true"><span style={{ width: `${Math.max(0, Math.min(100, r.history_progress))}%` }} /></span>History {r.history_progress}%</span>}
+  </div>;
+}
+
 export function Board() {
   const { networkId, role, network } = useNet();
   useTitle(`${network.name} · Board · 3Dolphins`);
-  const [q, setQ] = useSearchParams();
+  const [q, setQ] = useSearchParams(); const nav = useNavigate();
   const qs = q.toString();
   const { data, failed, reload } = useLoad<BoardData>(`/api/console/networks/${networkId}/board${qs ? `?${qs}` : ''}`);
   const [adding, setAdding] = useState(false);
@@ -38,20 +52,20 @@ export function Board() {
   return (
     <section className="page">
       <header className="page-header">
-        <div><h1 className="h1">Board</h1>{line ? <p className="status-line">{line}</p> : null}</div>
+        <div><h1 className="h1">Board</h1>{line ? <div className="status-wrap"><p className="status-line">{line}</p>
+          <span className="progress" role="img" aria-label={`${Math.round((s.connected / s.total) * 100)}%`}><span style={{ width: `${(s.connected / s.total) * 100}%` }} /></span></div> : null}</div>
         <div className="row">
           <button className="btn btn-secondary" onClick={() => downloadCsv(`/api/console/networks/${networkId}/board.csv?${qs}`, 'board.csv')}><Icon name="download" />Export CSV</button>
           {role === 'admin' && <button className="btn btn-primary" onClick={() => setAdding(true)}><Icon name="plus" />Add member</button>}
         </div>
       </header>
-      {s.total > 0 && <div className="kpis kpis-4">
+      {s.total > 0 && <div className={`kpis ${s.needsAction !== undefined ? 'kpis-5' : 'kpis-4'}`}>
         <StatCard label="Connected" icon={<Icon name="check" />} value={`${s.connected} of ${s.total}`} onClick={() => set('state', 'connected')} selected={q.get('state') ? q.get('state') === 'connected' : undefined} />
         {s.needsAction !== undefined && <StatCard label="Need your action" icon={<Icon name="alert" />} value={s.needsAction} footer="Sync missed, disconnected, or invitation not used" />}
         <StatCard label="At risk" icon={<Icon name="clock" />} value={data.counts.byRisk.at_risk} onClick={() => set('risk', 'at_risk')} selected={q.get('risk') ? q.get('risk') === 'at_risk' : undefined} />
         <StatCard label="Critical" icon={<Icon name="alert" />} value={data.counts.byRisk.critical} onClick={() => set('risk', 'critical')} selected={q.get('risk') ? q.get('risk') === 'critical' : undefined} />
         <StatCard label="Invited" icon={<Icon name="link" />} value={data.counts.byState.invited || 0} onClick={() => set('state', 'invited')} selected={q.get('state') ? q.get('state') === 'invited' : undefined} />
       </div>}
-      <p className="note"><Icon name="alert" />Risk flags are an estimate. We can see messages sent from the phone, not whether the app was opened.</p>
       <section className="panel panel-flush">
       <div className="filter-bar panel-toolbar" role="group" aria-label="Filters">
         <span className="filter-icon" aria-hidden="true"><Icon name="filter" /></span>
@@ -67,19 +81,22 @@ export function Board() {
       {data.rows.length === 0 ? <div className="empty-state"><span className="empty-icon" aria-hidden="true"><Icon name={q.toString() ? 'filter' : 'user'} size={20} /></span>
         {q.toString() ? <><strong>No members match these filters.</strong><button className="btn-link" onClick={() => setQ(new URLSearchParams())}>Clear filters</button></>
           : <><strong>No members yet.</strong><p>{role === 'admin' ? 'Add members one by one.' : "The network's admins add them."}</p></>}</div> : (
-        <div className="table-wrap"><table className="table table-flat">
-          <thead><tr><th>Owner</th><th>Branch</th><th>Number</th><th>State</th><th>Sync</th><th>Phone activity</th><th>Risk</th></tr></thead>
+        <div className="table-wrap"><table className="table table-flat board-table">
+          <thead><tr><th>Owner</th><th>Number</th><th>State</th><th>Sync</th><th>Phone activity</th><th>Risk</th></tr></thead>
           <tbody>{data.rows.map((r) => (
-            <tr key={r.id}>
-              <td><span className="who"><span className="avatar sm" aria-hidden="true">{r.owner_name[0]}</span><Link to={`/n/${networkId}/members/${r.id}`}>{r.owner_name}</Link></span></td><td>{r.branch || 'None'}</td><td className="nowrap">{r.number || ''}</td>
+            <tr key={r.id} className={`row-click${r.needs_action ? ' row-attention' : ''}`} onClick={(e) => { if (!(e.target as HTMLElement).closest('a')) nav(`/n/${networkId}/members/${r.id}`); }}>
+              <td><span className="who"><span className={`avatar initials ${tone(r.id)}`} aria-hidden="true">{initials(r.owner_name)}</span>
+                <span><Link className="owner-link" to={`/n/${networkId}/members/${r.id}`}>{r.owner_name}</Link><span className="sub">{r.branch || 'No branch'}</span></span></span></td>
+              <td className="nowrap">{r.number ? <span className="mono">{r.number}</span> : <span className="muted">None</span>}</td>
               <td><span className={`badge badge-${r.state}`}>{STATE[r.state]}</span>
                 {r.state === 'invited' && <div className="sub">{`Invited ${daysAgo(r.last_invited_at).toLowerCase()}${r.reminders_sent ? ` · ${r.reminders_sent === 1 ? '1 reminder sent' : `${r.reminders_sent} reminders sent`}` : ''}`}</div>}
                 {r.number_not_found && <div className="sub">Number not found</div>}{r.state === 'sync_missed' && <div className="sub">Owner must disconnect and connect again</div>}</td>
-              <td>{['syncing', 'connected'].includes(r.state) ? syncText(r) : ''}</td>
-              <td>{r.state === 'connected' ? daysAgo(r.phone_activity) : ''}</td>
+              <td><SyncCell r={r} /></td>
+              <td>{r.state === 'connected' ? <span className={`activity activity-${r.risk}`}><span className="dot" aria-hidden="true" />{daysAgo(r.phone_activity)}</span> : <span className="muted">None</span>}</td>
               <td>{r.risk !== 'none' && r.state === 'connected' ? <><span className={`badge badge-${r.risk}`}>{r.risk === 'critical' ? 'Critical' : 'At risk'}</span>
-                {r.at_risk_email_at && <div className="sub">Owner asked to open the app · {timeText(r.at_risk_email_at)}</div>}</> : ''}</td>
+                {r.at_risk_email_at && <div className="sub">Owner asked to open the app · {timeText(r.at_risk_email_at)}</div>}</> : <span className="muted">None</span>}</td>
             </tr>))}</tbody></table></div>)}
+        <p className="note panel-note"><Icon name="alert" />Risk flags are an estimate. We can see messages sent from the phone, not whether the app was opened.</p>
       </section>
       {adding && <AddMember networkId={networkId} onClose={() => setAdding(false)} onAdded={(owner, id) => {
         setAdding(false); toast(`${owner} added and invited.`); reload(); if (showLinks) setAdded({ owner, id }); }} />}

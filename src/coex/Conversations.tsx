@@ -61,16 +61,16 @@ export function Conversations() {
         {rows.length === 0 ? <div className="empty-state"><span className="empty-icon" aria-hidden="true"><Icon name={q.toString() ? 'filter' : 'inbox'} size={20} /></span>
           {q.toString() ? <><strong>No conversations match these filters.</strong><button className="btn-link" onClick={() => setQ(new URLSearchParams())}>Clear filters</button></>
             : <><strong>No conversations yet.</strong><p>They appear when a customer writes to this number.</p></>}</div> : (
-          <div className="table-wrap"><table className="table table-flat">
-            <thead><tr><th>Customer</th><th>Member</th><th>Latest message</th><th>Latest from</th><th>Holder</th><th>Unanswered</th><th><span className="sr-only">Actions</span></th></tr></thead>
-            <tbody>{rows.map((r) => <tr key={r.id}>
-              <td><span className="who"><span className="avatar sm" aria-hidden="true"><Icon name="user" size={12} /></span><code className="masked">{r.customer}</code></span></td>
-              <td>{r.member.owner}{r.member.branch && <span className="sub">{r.member.branch}</span>}</td><td>{timeText(r.latestAt)}</td>
-              <td><span className={`src src-${r.latestFrom}`}>{FROM[r.latestFrom]}</span></td>
+          <div className="table-wrap"><table className="table table-flat conv-table">
+            <thead><tr><th>Customer</th><th>Latest message</th><th>Holder</th><th>Unanswered</th><th><span className="sr-only">Actions</span></th></tr></thead>
+            <tbody>{rows.map((r) => <tr key={r.id} className={`row-click${r.waitingSince ? ' row-waiting' : ''}`} onClick={() => setOpening(r)}>
+              <td><span className="who"><span className="avatar conv-avatar" aria-hidden="true"><Icon name="user" /></span>
+                <span><code className="masked">{r.customer}</code><span className="sub">{r.member.owner}{r.member.branch && ` · ${r.member.branch}`}</span></span></span></td>
+              <td><span className="block nowrap">{timeText(r.latestAt)}</span><span className={`src src-${r.latestFrom} sub`}>{FROM[r.latestFrom]}</span></td>
               <td><HolderBadge h={r.holder} until={r.holdUntil} /></td>
-              <td>{r.waitingSince ? <span className="badge badge-sync_missed">{durationText((Date.now() - new Date(r.waitingSince).getTime()) / 1000)}</span> : <span className="muted">No</span>}</td>
-              <td><div className="row row-end">{r.holder !== 'none' && <button className="btn btn-secondary btn-sm" onClick={() => setRelease(r)}>Release</button>}
-                <button className="btn btn-primary btn-sm" onClick={() => setOpening(r)}>Open</button></div></td></tr>)}</tbody></table></div>)}
+              <td>{r.waitingSince ? <span className="wait-chip"><Icon name="clock" />{durationText((Date.now() - new Date(r.waitingSince).getTime()) / 1000)}</span> : <span className="muted">No</span>}</td>
+              <td><div className="row-actions" onClick={(e) => e.stopPropagation()}>{r.holder !== 'none' && <button className="btn btn-secondary btn-sm" onClick={() => setRelease(r)}>Release</button>}
+                <button className="btn btn-primary btn-sm" onClick={() => setOpening(r)}><Icon name="eye" />Open</button></div></td></tr>)}</tbody></table></div>)}
       </section>
       {release && <Dialog title="Release this conversation?" onClose={() => setRelease(null)}><p>Automation may reply to the customer again.</p>
         <div className="row-end"><button className="btn btn-secondary" onClick={() => setRelease(null)}>Cancel</button><button className="btn btn-primary" onClick={doRelease}>Release</button></div></Dialog>}
@@ -111,9 +111,10 @@ export function ConversationView() {
   const { data, failed, reload, setData } = useLoad<Thread>(`/api/console/networks/${networkId}/conversations/${conversationId}/thread`);
   const [ended, setEnded] = useState(false); const [reopen, setReopen] = useState(false);
   const [text, setText] = useState(''); const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null); const [takeover, setTakeover] = useState(false);
-  const key = useRef(crypto.randomUUID());
+  const key = useRef(crypto.randomUUID()); const threadEnd = useRef<HTMLLIElement>(null);
   useTitle(`Customer …${data?.conversation.customerLast4 || ''} · 3Dolphins`);
   useEffect(() => { if (!data) return; setEnded(false); const ms = new Date(data.access.endsAt).getTime() - Date.now(); const t = setTimeout(() => setEnded(true), Math.max(0, ms)); return () => clearTimeout(t); }, [data]);
+  useEffect(() => { threadEnd.current?.scrollIntoView({ block: 'end' }); }, [data?.items.length]);
   if (failed && !data) return <section className="stack"><p>Open this conversation with a reason first.</p><button className="btn btn-primary" onClick={() => setReopen(true)}>Open again</button>
     {reopen && <AccessDialog networkId={networkId} network={network.name} conversationId={conversationId} onClose={() => setReopen(false)} onOpened={() => { setReopen(false); reload(); }} />}</section>;
   if (!data) return <Loading />;
@@ -137,43 +138,47 @@ export function ConversationView() {
   };
   const composer = disabledReason ? <p className="composer-off"><Icon name="alert" />{disabledReason}</p> : (
     <form className="composer" onSubmit={(e) => { e.preventDefault(); send(false); }}>
-      <textarea aria-label="Reply to the customer" placeholder="Write a reply to the customer" maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} rows={2}
-        onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(false); } }} />
-      <div className="row-between"><span className="hint">{text.length} of 1,000 characters</span>
-        <button className="btn btn-primary btn-lg" disabled={!text.trim() || busy} aria-busy={busy || undefined}>{busy && <span className="spinner" aria-hidden="true" />}{busy ? 'Sending' : 'Send'}</button></div>
+      <div className="composer-box">
+        <textarea aria-label="Reply to the customer" placeholder="Write a reply to the customer" maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} rows={2}
+          onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(false); } }} />
+        <div className="composer-bar"><span className="hint">{text.length} of 1,000 characters</span>
+          <button className="btn btn-primary" disabled={!text.trim() || busy} aria-busy={busy || undefined}>{busy ? <span className="spinner" aria-hidden="true" /> : <Icon name="send" />}{busy ? 'Sending' : 'Send'}</button></div>
+      </div>
       {error && <p className="field-error" role="alert">{error}</p>}
     </form>);
   return (
     <section className="page">
-      <nav className="crumbs"><Link to={`/n/${networkId}/conversations`}>Conversations</Link><span aria-hidden="true"> / </span>Customer …{c.customerLast4}</nav>
-      <header className="page-header">
-        <div className="who who-lg"><span className="avatar" aria-hidden="true"><Icon name="user" /></span>
-          <div><h1 className="h1">Customer …{c.customerLast4}</h1><p className="muted">{c.member.owner} · <HolderBadge h={c.holder} until={c.holdUntil} /></p></div></div>
+      <nav className="crumbs"><Link to={`/n/${networkId}/conversations`}><Icon name="back" />Conversations</Link></nav>
+      <header className="page-header convo-header">
+        <div className="who who-lg"><span className="avatar conv-avatar" aria-hidden="true"><Icon name="user" size={20} /></span>
+          <div><h1 className="h1">Customer …{c.customerLast4}</h1><p className="muted convo-sub"><span>{c.member.owner}</span><HolderBadge h={c.holder} until={c.holdUntil} /></p></div></div>
+        <div className="convo-chips">
+          <span className={`status-chip ${data.window.open ? 'status-ok' : ''}`}><span className="dot" aria-hidden="true" />{data.window.open ? `Service window open until ${timeText(data.window.endsAt)}` : 'Service window closed. Messages sent from the phone do not open it.'}</span>
+          <span className={`status-chip ${ended ? 'status-ended' : ''}`}><Icon name="lock" />{ended ? `Your access ended at ${clock(data.access.endsAt)}.` : `Your access ends at ${clock(data.access.endsAt)}.`}</span>
+        </div>
       </header>
       <div className="convo">
         <section className="panel panel-flush convo-thread" aria-label="Conversation">
-          {ended ? <div className="empty"><p>Your access ended at {clock(data.access.endsAt)}. To read it again, open it with a reason.</p><button className="btn btn-primary" onClick={() => setReopen(true)}>Open again</button></div> : (
+          {ended ? <div className="empty-state convo-ended"><span className="empty-icon" aria-hidden="true"><Icon name="lock" size={20} /></span><strong>Your access ended at {clock(data.access.endsAt)}.</strong><p>To read it again, open it with a reason.</p><button className="btn btn-primary" onClick={() => setReopen(true)}>Open again</button></div> : (
             <ol className="thread">{data.items.map((it, i) => {
               const day = new Date(new Date(it.at).getTime() + 7 * 3600000).toISOString().slice(0, 10);
               const prev = i ? new Date(new Date(data.items[i - 1].at).getTime() + 7 * 3600000).toISOString().slice(0, 10) : null;
               return [day !== prev && <li key={`d${i}`} className="day-sep" role="separator"><span>{timeText(it.at).split(',')[0]}</span></li>,
                 it.kind === 'held'
                   ? <li key={i} className="held-line"><Icon name="pause" />{clock(it.at)} · {it.holder === 'owner' ? 'Automation was held: the owner had the conversation.' : 'Automation was held: an agent had the conversation.'}</li>
-                  : <li key={i} className={`bubble bubble-${it.source}`}><span className="bubble-meta">{it.imported ? 'Imported · ' : ''}{it.label} · {clock(it.at)}</span>
-                    <p>{it.type === 'text' ? it.text : it.type === 'unsupported' ? 'Message type not supported' : `${it.type} · file not shown`}{it.caption ? ` ${it.caption}` : ''}</p></li>];
-            })}</ol>)}
+                  : <li key={i} className={`msg msg-${it.source}`}><span className="bubble-meta">{it.imported && <span className="imported">Imported</span>}{it.label}</span>
+                    <div className={`bubble bubble-${it.source}`}>
+                      {it.type === 'text' ? <p>{it.text}</p> : <p className="bubble-file"><Icon name={it.type === 'unsupported' ? 'alert' : 'download'} />{it.type === 'unsupported' ? 'Message type not supported' : `${it.type} · file not shown`}</p>}
+                      {it.caption && <p className="bubble-caption">{it.caption}</p>}
+                      <time className="bubble-time" dateTime={it.at}>{clock(it.at)}</time></div></li>];
+            })}<li ref={threadEnd} aria-hidden="true" className="thread-end" /></ol>)}
           <div className="convo-foot">{composer}</div>
         </section>
         <aside className="panel convo-side" aria-label="Details">
-          <h2 className="h3">Customer</h2>
-          <dl className="kv"><dt>Name</dt><dd>{ended ? '' : c.customerName || 'None'}</dd><dt>Number</dt><dd className="nowrap">{ended ? `…${c.customerLast4}` : c.customerNumber}</dd><dt>Member</dt><dd>{c.member.owner}</dd></dl>
-          <h2 className="h3">Holder</h2>
-          <p>{holderText(c.holder, c.holdUntil)}</p>
-          <h2 className="h3">Service window</h2>
-          <p className={data.window.open ? 'ok-text' : 'muted'}>{data.window.open ? `Service window open until ${timeText(data.window.endsAt)}` : 'Service window closed. Messages sent from the phone do not open it.'}</p>
-          <h2 className="h3">Your access</h2>
-          <p>{ended ? `Your access ended at ${clock(data.access.endsAt)}.` : `Your access ends at ${clock(data.access.endsAt)}.`}</p>
-          <p className="note"><Icon name="alert" />Group chats and calls are not included.</p>
+          <div className="side-block"><h2 className="h3"><Icon name="user" />Customer</h2>
+            <dl className="kv"><dt>Name</dt><dd>{ended ? '' : c.customerName || 'None'}</dd><dt>Number</dt><dd className="nowrap">{ended ? `…${c.customerLast4}` : c.customerNumber}</dd><dt>Member</dt><dd>{c.member.owner}</dd></dl></div>
+          <div className="side-block"><h2 className="h3"><Icon name="pause" />Holder</h2><p>{holderText(c.holder, c.holdUntil)}</p></div>
+          <p className="note side-note"><Icon name="alert" />Group chats and calls are not included.</p>
         </aside>
       </div>
       {takeover && <Dialog title="Take over from the salesperson?" onClose={() => setTakeover(false)}>

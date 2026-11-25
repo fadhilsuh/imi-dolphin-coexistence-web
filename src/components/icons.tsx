@@ -24,6 +24,7 @@ const paths: Record<string, React.ReactNode> = {
   lock: <><rect x="3" y="7" width="10" height="7" rx="1.5" {...P} /><path d="M5.2 7V5a2.8 2.8 0 0 1 5.6 0v2" {...P} /></>,
   back: <path d="M9.5 3.5 5 8l4.5 4.5" {...P} />,
   history: <><path d="M2.8 8a5.2 5.2 0 1 0 1.5-3.7L2.5 6" {...P} /><path d="M2.5 3v3h3M8 5.2V8l2 1.2" {...P} /></>,
+  send: <><path d="M14 2 7.2 8.8" {...P} /><path d="M14 2 9.6 14l-2.4-5.2L2 6.4 14 2Z" {...P} /></>,
   chevron: <path d="m4.5 6.5 3.5 3.5 3.5-3.5" {...P} />,
   tick: <path d="m3.8 8.4 2.7 2.7 5.7-6" {...P} />,
   filter: <path d="M2.5 3.5h11l-4.2 5v4l-2.6 1.2V8.5L2.5 3.5Z" {...P} />,
