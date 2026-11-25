@@ -5,6 +5,7 @@ import { Dialog } from '../shell/Shell';
 import { timeText } from '../lib/time';
 import { LoadError, Loading, useLoad, useNet, useTitle, useToast } from './common';
 import { Icon } from '../components/icons';
+import { Select } from '../components/Select';
 import { CopyLink } from '../components/CopyLink';
 
 interface S { name: string; sendingSystem: string | null; support: string; language: string; holdMinutes: number; sendRule: boolean; takeovers: boolean; unansweredHours: number; contentAccess: string; consoleReplies: boolean; canEdit: boolean }
@@ -33,7 +34,7 @@ export function Settings() {
         {!ro && <div className="row">{dirty && <span className="unsaved">Unsaved changes</span>}<button className="btn btn-primary btn-lg" disabled={!dirty} onClick={save}>Save changes</button></div>}</header>
       {ro && <p className="alert alert-info"><Icon name="alert" />Only an admin can change these settings.</p>}
       <section className="panel" aria-labelledby="s-gen"><h2 id="s-gen" className="h2">General</h2>
-        <Row id="lang" label="Language for owners and the daily email"><select id="lang" disabled={ro} value={draft.language} onChange={(e) => set('language', e.target.value)}><option value="id">Bahasa Indonesia</option><option value="en">English</option></select></Row>
+        <Row id="lang" label="Language for owners and the daily email"><Select id="lang" disabled={ro} value={draft.language} onChange={(v) => set('language', v)} options={[{ value: 'id', label: 'Bahasa Indonesia' }, { value: 'en', label: 'English' }]} /></Row>
         <Row label="Sending system" help={role === 'admin' ? `Set by 3Dolphins. To change it, contact ${data.support}.` : undefined}><span className="badge">{data.sendingSystem || 'None'}</span></Row>
       </section>
       <section className="panel" aria-labelledby="s-auto"><h2 id="s-auto" className="h2">Automation</h2>
@@ -49,7 +50,7 @@ export function Settings() {
       </section>
       <section className="panel" aria-labelledby="s-pr"><h2 id="s-pr" className="h2">Privacy</h2>
         <Row id="ca" label="Message content" help={draft.contentAccess === 'never' ? 'Admins and managers will not be able to open any conversation. Events to the sending system continue.' : undefined}>
-          <select id="ca" disabled={ro} value={draft.contentAccess} onChange={(e) => set('contentAccess', e.target.value)}><option value="with_reason">Open with a reason</option><option value="never">Never</option></select></Row>
+          <Select id="ca" disabled={ro} value={draft.contentAccess} onChange={(v) => set('contentAccess', v)} options={[{ value: 'with_reason', label: 'Open with a reason' }, { value: 'never', label: 'Never' }]} /></Row>
       </section>
       {role === 'admin' && <People networkId={networkId} network={network.name} toast={toast} />}
       {role === 'admin' && <History networkId={networkId} />}
@@ -77,7 +78,7 @@ function People({ networkId, network, toast }: { networkId: string; network: str
             onClick={() => !p.onlyActiveAdmin && setRemoving(p)}>Remove</button>{p.onlyActiveAdmin && <span className="reason">You are the only admin of {network}. Add another admin before you remove yourself.</span>}</td></tr>)}</tbody></table></div>}
     {adding && <Dialog title="Add person" onClose={() => setAdding(false)}><form className="stack" onSubmit={add}>
       <div className="field"><label htmlFor="pe">Email</label><input id="pe" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></div>
-      <div className="field"><label htmlFor="pr">Role</label><select id="pr" value={role} onChange={(e) => setRole(e.target.value)}><option value="">Choose a role</option><option value="admin">Admin</option><option value="manager">Manager</option></select></div>
+      <div className="field"><label htmlFor="pr">Role</label><Select id="pr" placeholder="Choose a role" value={role} onChange={setRole} options={[{ value: 'admin', label: 'Admin' }, { value: 'manager', label: 'Manager' }]} /></div>
       {error && <p className="field-error" role="alert">{error}</p>}
       <div className="row-end"><button type="button" className="btn btn-secondary" onClick={() => setAdding(false)}>Cancel</button><button className="btn btn-primary" disabled={!role}>Add and send invitation</button></div></form></Dialog>}
     {linkFor && <Dialog title={`Invitation link for ${linkFor.email}`} onClose={() => setLinkFor(null)}>

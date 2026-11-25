@@ -4,6 +4,7 @@ import { NavLink, Outlet, useNavigate, useParams } from 'react-router';
 import { api } from '../api/client';
 import { displayName, useMe } from '../auth/session';
 import { Icon, type IconName } from '../components/icons';
+import { Select } from '../components/Select';
 
 const NAV: [string, string, IconName][] = [['board', 'Board', 'board'], ['conversations', 'Conversations', 'chat'], ['dashboard', 'Dashboard', 'chart'], ['follow-up', 'Follow-up', 'clock'], ['access-log', 'Access log', 'shield'], ['settings', 'Settings', 'gear']]; // MSG-68
 
@@ -31,10 +32,9 @@ export function NetworkShell() {
           <span className="net-avatar" aria-hidden="true">{net.name.slice(0, 1).toUpperCase()}</span>
           <span className="net-text"><span className="net-name">{net.name}</span><span className="net-role">{net.role === 'admin' ? 'Admin' : 'Manager'}</span></span>
           {me.networks.length > 1 && (
-            <label className="net-switch"><span className="sr-only">Switch network</span><Icon name="swap" />
-              <select value={networkId} onChange={(e) => nav(e.target.value === '__all' ? '/' : `/n/${e.target.value}/board`)} aria-label="Switch network">
-                {me.networks.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}<option value="__all">Your networks</option>
-              </select></label>)}
+            <span className="net-switch"><Select aria-label="Switch network" trigger={<Icon name="swap" />} value={networkId}
+              onChange={(v) => nav(v === '__all' ? '/' : `/n/${v}/board`)}
+              options={[...me.networks.map((n) => ({ value: n.id, label: n.name })), { value: '__all', label: 'Your networks' }]} /></span>)}
         </div>
         <p className="side-label">Coexistence</p>
         <ul>{NAV.map(([to, label, icon]) => <li key={to}><NavLink to={`/n/${networkId}/${to}`} onClick={() => setOpen(false)}><Icon name={icon} />{label}</NavLink></li>)}</ul>

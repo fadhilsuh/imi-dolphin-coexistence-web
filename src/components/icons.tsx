@@ -23,6 +23,10 @@ const paths: Record<string, React.ReactNode> = {
   mail: <><rect x="2" y="3.5" width="12" height="9" rx="1.5" {...P} /><path d="m2.5 4.5 5.5 4.2 5.5-4.2" {...P} /></>,
   lock: <><rect x="3" y="7" width="10" height="7" rx="1.5" {...P} /><path d="M5.2 7V5a2.8 2.8 0 0 1 5.6 0v2" {...P} /></>,
   back: <path d="M9.5 3.5 5 8l4.5 4.5" {...P} />,
+  chevron: <path d="m4.5 6.5 3.5 3.5 3.5-3.5" {...P} />,
+  tick: <path d="m3.8 8.4 2.7 2.7 5.7-6" {...P} />,
+  filter: <path d="M2.5 3.5h11l-4.2 5v4l-2.6 1.2V8.5L2.5 3.5Z" {...P} />,
+  inbox: <><path d="M2.5 9.5 4.3 3.8a1 1 0 0 1 1-.8h5.4a1 1 0 0 1 1 .8l1.8 5.7v3a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1v-3Z" {...P} /><path d="M2.5 9.5h3l1 1.5h3l1-1.5h3" {...P} /></>,
   swap: <path d="M4.5 3 2.5 5l2 2M2.5 5h9M11.5 13l2-2-2-2M13.5 11h-9" {...P} />,
 };
 export type IconName = keyof typeof paths;

@@ -7,6 +7,7 @@ import { clock, durationText, timeText } from '../lib/time';
 import { LoadError, Loading, useLoad, useNet, useTitle, useToast } from './common';
 import { StatCard } from '../components/ui/stat-card-clean';
 import { Icon } from '../components/icons';
+import { Select } from '../components/Select';
 
 interface ConvRow { id: string; customer: string; latestAt: string; latestFrom: string; holder: string; holdUntil: string | null; member: { id: string; owner: string; branch: string | null }; waitingSince: string | null }
 const FROM: Record<string, string> = { customer: 'Customer', phone: 'Sent from phone', platform: 'Sent from platform', console: 'Sent from the console' };
@@ -46,13 +47,20 @@ export function Conversations() {
         <StatCard label="Unanswered" icon={<Icon name="clock" />} value={count((r) => !!r.waitingSince)} onClick={() => set('unanswered', 'yes')} />
       </div>}
       <section className="panel panel-flush">
-        <div className="filters panel-toolbar" role="group" aria-label="Filters">
-          <select aria-label="Holder" value={q.get('holder') || ''} onChange={(e) => set('holder', e.target.value)}><option value="">Any holder</option><option value="owner">Owner</option><option value="agent">Agent</option><option value="none">Not held</option></select>
-          <select aria-label="Unanswered" value={q.get('unanswered') || ''} onChange={(e) => set('unanswered', e.target.value)}><option value="">Any</option><option value="yes">Yes</option><option value="no">No</option></select>
-          <select aria-label="Latest from" value={q.get('source') || ''} onChange={(e) => set('source', e.target.value)}><option value="">Any source</option>{Object.entries(FROM).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-          {q.toString() && <button className="btn btn-secondary" onClick={() => setQ(new URLSearchParams())}>Clear filters</button>}
+        <div className="filter-bar panel-toolbar" role="group" aria-label="Filters">
+          <span className="filter-icon" aria-hidden="true"><Icon name="filter" /></span>
+          <Select variant="filter" label="Holder" aria-label="Holder" value={q.get('holder') || ''} onChange={(v) => set('holder', v)}
+            options={[{ value: '', label: 'Any holder' }, { value: 'owner', label: 'Owner' }, { value: 'agent', label: 'Agent' }, { value: 'none', label: 'Not held' }]} />
+          <Select variant="filter" label="Unanswered" aria-label="Unanswered" value={q.get('unanswered') || ''} onChange={(v) => set('unanswered', v)}
+            options={[{ value: '', label: 'Any' }, { value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]} />
+          <Select variant="filter" label="Latest from" aria-label="Latest from" value={q.get('source') || ''} onChange={(v) => set('source', v)}
+            options={[{ value: '', label: 'Any source' }, ...Object.entries(FROM).map(([k, v]) => ({ value: k, label: v }))]} />
+          {q.toString() && <button className="btn-link" onClick={() => setQ(new URLSearchParams())}>Clear filters</button>}
+          <span className="filter-count" aria-live="polite">{rows.length === 1 ? '1 conversation' : `${rows.length} conversations`}</span>
         </div>
-        {rows.length === 0 ? <p className="empty">{q.toString() ? 'No conversations match these filters.' : 'No conversations yet. They appear when a customer writes to this number.'}</p> : (
+        {rows.length === 0 ? <div className="empty-state"><span className="empty-icon" aria-hidden="true"><Icon name={q.toString() ? 'filter' : 'inbox'} size={20} /></span>
+          {q.toString() ? <><strong>No conversations match these filters.</strong><button className="btn-link" onClick={() => setQ(new URLSearchParams())}>Clear filters</button></>
+            : <><strong>No conversations yet.</strong><p>They appear when a customer writes to this number.</p></>}</div> : (
           <div className="table-wrap"><table className="table table-flat">
             <thead><tr><th>Customer</th><th>Member</th><th>Latest message</th><th>Latest from</th><th>Holder</th><th>Unanswered</th><th><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>{rows.map((r) => <tr key={r.id}>
@@ -86,7 +94,7 @@ export function AccessDialog({ networkId, network, conversationId, onClose, onOp
   const n = note.trim().length;
   return <Dialog title="Open this conversation?" onClose={onClose}><form className="stack" onSubmit={open}>
     <p>Choose a reason and add a note. Your access is recorded and visible to {network}.</p>
-    <div className="field"><label htmlFor="reason">Reason</label><select id="reason" value={reason} onChange={(e) => setReason(e.target.value)}><option value="">Choose a reason</option>{(cfg.data?.accessReasons || []).map((r) => <option key={r}>{r}</option>)}</select></div>
+    <div className="field"><label htmlFor="reason">Reason</label><Select id="reason" placeholder="Choose a reason" value={reason} onChange={setReason} options={(cfg.data?.accessReasons || []).map((r) => ({ value: r, label: r }))} /></div>
     <div className="field"><label htmlFor="note">Note</label><textarea id="note" value={note} onChange={(e) => setNote(e.target.value)} rows={3} /><p className="hint">{n === 1 ? '1 character, at least 10' : `${n} characters, at least 10`}</p></div>
     {error && <p className="field-error" role="alert">{error}</p>}
     <div className="row-end"><button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button><button className="btn btn-primary" disabled={!reason}>Open conversation</button></div>

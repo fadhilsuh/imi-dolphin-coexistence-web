@@ -7,6 +7,7 @@ import { Dialog } from '../shell/Shell';
 import { timeText } from '../lib/time';
 import { StatCard } from '../components/ui/stat-card-clean';
 import { Icon } from '../components/icons';
+import { Select } from '../components/Select';
 import { CopyLink } from '../components/CopyLink';
 import { Capabilities } from './Capabilities';
 import { downloadCsv, LoadError, Loading, STATE, useLoad, useNet, useTitle, useToast } from './common';
@@ -52,15 +53,20 @@ export function Board() {
       </div>}
       <p className="note"><Icon name="alert" />Risk flags are an estimate. We can see messages sent from the phone, not whether the app was opened.</p>
       <section className="panel panel-flush">
-      <div className="filters panel-toolbar" role="group" aria-label="Filters">
-        <select aria-label="State" value={q.get('state') || ''} onChange={(e) => set('state', e.target.value)}><option value="">All states</option>
-          {Object.entries(STATE).map(([k, v]) => <option key={k} value={k}>{v} {data.counts.byState[k] || 0}</option>)}</select>
-        <select aria-label="Risk" value={q.get('risk') || ''} onChange={(e) => set('risk', e.target.value)}><option value="">Any risk</option>
-          <option value="at_risk">At risk {data.counts.byRisk.at_risk}</option><option value="critical">Critical {data.counts.byRisk.critical}</option></select>
-        <select aria-label="Branch" value={q.get('branch') || ''} onChange={(e) => set('branch', e.target.value)}><option value="">All branches</option>
-          {data.branches.map((b) => <option key={b} value={b}>{b}</option>)}<option value="__none">No branch</option></select>
+      <div className="filter-bar panel-toolbar" role="group" aria-label="Filters">
+        <span className="filter-icon" aria-hidden="true"><Icon name="filter" /></span>
+        <Select variant="filter" label="State" aria-label="State" value={q.get('state') || ''} onChange={(v) => set('state', v)}
+          options={[{ value: '', label: 'All states' }, ...Object.entries(STATE).map(([k, v]) => ({ value: k, label: v, meta: data.counts.byState[k] || 0 }))]} />
+        <Select variant="filter" label="Risk" aria-label="Risk" value={q.get('risk') || ''} onChange={(v) => set('risk', v)}
+          options={[{ value: '', label: 'Any risk' }, { value: 'at_risk', label: 'At risk', meta: data.counts.byRisk.at_risk || 0 }, { value: 'critical', label: 'Critical', meta: data.counts.byRisk.critical || 0 }]} />
+        <Select variant="filter" label="Branch" aria-label="Branch" value={q.get('branch') || ''} onChange={(v) => set('branch', v)}
+          options={[{ value: '', label: 'All branches' }, ...data.branches.map((b) => ({ value: b, label: b })), { value: '__none', label: 'No branch' }]} />
+        {q.toString() && <button className="btn-link" onClick={() => setQ(new URLSearchParams())}>Clear filters</button>}
+        <span className="filter-count" aria-live="polite">{data.rows.length === 1 ? '1 member' : `${data.rows.length} members`}</span>
       </div>
-      {data.rows.length === 0 ? <p className="empty">{q.toString() ? 'No members match these filters.' : role === 'admin' ? 'No members yet. Add members one by one.' : "No members yet. The network's admins add them."}</p> : (
+      {data.rows.length === 0 ? <div className="empty-state"><span className="empty-icon" aria-hidden="true"><Icon name={q.toString() ? 'filter' : 'user'} size={20} /></span>
+        {q.toString() ? <><strong>No members match these filters.</strong><button className="btn-link" onClick={() => setQ(new URLSearchParams())}>Clear filters</button></>
+          : <><strong>No members yet.</strong><p>{role === 'admin' ? 'Add members one by one.' : "The network's admins add them."}</p></>}</div> : (
         <div className="table-wrap"><table className="table table-flat">
           <thead><tr><th>Owner</th><th>Branch</th><th>Number</th><th>State</th><th>Sync</th><th>Phone activity</th><th>Risk</th></tr></thead>
           <tbody>{data.rows.map((r) => (

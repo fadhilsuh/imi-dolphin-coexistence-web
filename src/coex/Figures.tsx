@@ -6,6 +6,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { StatCard } from '../components/ui/stat-card-clean';
 import { TrendChart } from '../components/ui/trend-chart-clean';
 import { Icon, type IconName } from '../components/icons';
+import { Select } from '../components/Select';
 import { api, ApiError } from '../api/client';
 import { Dialog } from '../shell/Shell';
 import { CHOICE_LABEL, choiceFor, daysOf, durationText, rangeText, timeText, wibToday, type Choice } from '../lib/time';
@@ -209,7 +210,7 @@ export function FollowUp() {
                 <button className="btn btn-secondary btn-sm" onClick={() => setDismissing(r)}>Dismiss</button></div></td></tr>)}</tbody></table></div>}
       </section>
       {dismissing && <Dialog title="Dismiss this row?" onClose={() => setDismissing(null)}>
-        <div className="field"><label htmlFor="dr">Reason</label><select id="dr" value={reason} onChange={(e) => setReason(e.target.value)}><option value="">Choose a reason</option>{(cfg.data?.dismissReasons || []).map((x) => <option key={x}>{x}</option>)}</select></div>
+        <div className="field"><label htmlFor="dr">Reason</label><Select id="dr" placeholder="Choose a reason" value={reason} onChange={setReason} options={(cfg.data?.dismissReasons || []).map((x) => ({ value: x, label: x }))} /></div>
         <div className="row-end"><button className="btn btn-secondary" onClick={() => setDismissing(null)}>Cancel</button><button className="btn btn-primary" disabled={!reason} onClick={dismiss}>Dismiss</button></div></Dialog>}
       {node}
     </section>
