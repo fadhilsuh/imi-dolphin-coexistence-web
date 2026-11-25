@@ -1,0 +1,177 @@
+// C04 conversation list, C04a release, C05 content access, C06 view and reply (AC-CNV, AC-SUP-07 to -16, -29, -32, AC-RPL, DT-6, DT-9).
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { api, ApiError } from '../api/client';
+import { Dialog } from '../shell/Shell';
+import { clock, durationText, timeText } from '../lib/time';
+import { LoadError, Loading, useLoad, useNet, useTitle, useToast } from './common';
+import { StatCard } from '../components/ui/stat-card-clean';
+import { Icon } from '../components/icons';
+
+interface ConvRow { id: string; customer: string; latestAt: string; latestFrom: string; holder: string; holdUntil: string | null; member: { id: string; owner: string; branch: string | null }; waitingSince: string | null }
+const FROM: Record<string, string> = { customer: 'Customer', phone: 'Sent from phone', platform: 'Sent from platform', console: 'Sent from the console' };
+/** The holder as a small badge (MSG-47 words). */
+export const HolderBadge = ({ h, until }: { h: string; until: string | null }) => h === 'none'
+  ? <span className="muted">Not held</span>
+  : <span className={`badge badge-hold-${h}`} title={holderText(h, until)}>{h === 'owner' ? 'Owner' : 'Agent'} · until {clock(until!)}</span>;
+const holderText = (h: string, until: string | null) => (h === 'owner' ? `Held by the owner until ${clock(until!)}` : h === 'agent' ? `Held by an agent until ${clock(until!)}` : 'Not held'); // MSG-47
+
+export function Conversations() {
+  const { networkId, network } = useNet();
+  useTitle(`${network.name} · Conversations · 3Dolphins`);
+  const [q, setQ] = useSearchParams(); const nav = useNavigate();
+  const { data, failed, reload } = useLoad<{ rows: ConvRow[] }>(`/api/console/networks/${networkId}/conversations?${q.toString()}`);
+  const [release, setRelease] = useState<ConvRow | null>(null); const [opening, setOpening] = useState<ConvRow | null>(null);
+  const { toast, node } = useToast();
+  const set = (k: string, v: string) => { const n = new URLSearchParams(q); if (v) n.set(k, v); else n.delete(k); setQ(n); };
+  if (failed) return <LoadError view="conversations" retry={reload} />;
+  if (!data) return <Loading />;
+  const doRelease = async () => {
+    try { await api('POST', `/api/console/networks/${networkId}/conversations/${release!.id}/release`); toast('Released.'); }
+    catch (e) { toast((e as ApiError).code === 'hold_already_ended' ? 'This conversation is no longer held.' : 'Something went wrong. Try again.'); }
+    setRelease(null); reload();
+  };
+  const rows = data.rows;
+  const count = (f: (r: ConvRow) => boolean) => rows.filter(f).length;
+  return (
+    <section className="page">
+      <header className="page-header">
+        <div><h1 className="h1">Conversations</h1><p className="muted">Customer numbers are masked. Open a conversation with a reason to read it.</p></div>
+      </header>
+      {q.get('figure') && <p className="chip"><Icon name="chart" />From dashboard: {q.get('figure')} · {q.get('from')} to {q.get('to')} <button className="btn btn-secondary btn-sm" onClick={() => setQ(new URLSearchParams())}>Clear filters</button></p>}
+      {!q.toString() && rows.length > 0 && <div className="kpis kpis-4">
+        <StatCard label="Conversations" icon={<Icon name="chat" />} value={rows.length} />
+        <StatCard label="Held by the owner" icon={<Icon name="phone" />} value={count((r) => r.holder === 'owner')} onClick={() => set('holder', 'owner')} />
+        <StatCard label="Held by an agent" icon={<Icon name="user" />} value={count((r) => r.holder === 'agent')} onClick={() => set('holder', 'agent')} />
+        <StatCard label="Unanswered" icon={<Icon name="clock" />} value={count((r) => !!r.waitingSince)} onClick={() => set('unanswered', 'yes')} />
+      </div>}
+      <section className="panel panel-flush">
+        <div className="filters panel-toolbar" role="group" aria-label="Filters">
+          <select aria-label="Holder" value={q.get('holder') || ''} onChange={(e) => set('holder', e.target.value)}><option value="">Any holder</option><option value="owner">Owner</option><option value="agent">Agent</option><option value="none">Not held</option></select>
+          <select aria-label="Unanswered" value={q.get('unanswered') || ''} onChange={(e) => set('unanswered', e.target.value)}><option value="">Any</option><option value="yes">Yes</option><option value="no">No</option></select>
+          <select aria-label="Latest from" value={q.get('source') || ''} onChange={(e) => set('source', e.target.value)}><option value="">Any source</option>{Object.entries(FROM).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+          {q.toString() && <button className="btn btn-secondary" onClick={() => setQ(new URLSearchParams())}>Clear filters</button>}
+        </div>
+        {rows.length === 0 ? <p className="empty">{q.toString() ? 'No conversations match these filters.' : 'No conversations yet. They appear when a customer writes to this number.'}</p> : (
+          <div className="table-wrap"><table className="table table-flat">
+            <thead><tr><th>Customer</th><th>Member</th><th>Latest message</th><th>Latest from</th><th>Holder</th><th>Unanswered</th><th><span className="sr-only">Actions</span></th></tr></thead>
+            <tbody>{rows.map((r) => <tr key={r.id}>
+              <td><span className="who"><span className="avatar sm" aria-hidden="true"><Icon name="user" size={12} /></span><code className="masked">{r.customer}</code></span></td>
+              <td>{r.member.owner}{r.member.branch && <span className="sub">{r.member.branch}</span>}</td><td>{timeText(r.latestAt)}</td>
+              <td><span className={`src src-${r.latestFrom}`}>{FROM[r.latestFrom]}</span></td>
+              <td><HolderBadge h={r.holder} until={r.holdUntil} /></td>
+              <td>{r.waitingSince ? <span className="badge badge-sync_missed">{durationText((Date.now() - new Date(r.waitingSince).getTime()) / 1000)}</span> : <span className="muted">No</span>}</td>
+              <td><div className="row row-end">{r.holder !== 'none' && <button className="btn btn-secondary btn-sm" onClick={() => setRelease(r)}>Release</button>}
+                <button className="btn btn-primary btn-sm" onClick={() => setOpening(r)}>Open</button></div></td></tr>)}</tbody></table></div>)}
+      </section>
+      {release && <Dialog title="Release this conversation?" onClose={() => setRelease(null)}><p>Automation may reply to the customer again.</p>
+        <div className="row-end"><button className="btn btn-secondary" onClick={() => setRelease(null)}>Cancel</button><button className="btn btn-primary" onClick={doRelease}>Release</button></div></Dialog>}
+      {opening && <AccessDialog networkId={networkId} network={network.name} conversationId={opening.id} onClose={() => setOpening(null)} onOpened={() => nav(`/n/${networkId}/conversations/${opening.id}`)} />}
+      {node}
+    </section>
+  );
+}
+
+/** C05: a reason and a note of at least 10 characters (AC-SUP-29); the access is recorded and visible to the network. */
+export function AccessDialog({ networkId, network, conversationId, onClose, onOpened }: { networkId: string; network: string; conversationId: string; onClose: () => void; onOpened: () => void }) {
+  const cfg = useLoad<{ accessReasons: string[] }>('/api/console/config');
+  const [reason, setReason] = useState(''); const [note, setNote] = useState(''); const [error, setError] = useState<string | null>(null);
+  const open = async (e: React.FormEvent) => {
+    e.preventDefault(); setError(null);
+    if (!reason) return setError('Choose a reason');
+    if (note.trim().length < 10) return setError('Write at least 10 characters.');
+    try { await api('POST', `/api/console/networks/${networkId}/conversations/${conversationId}/access`, { reason, note }); onOpened(); }
+    catch (err) { setError((err as ApiError).code === 'content_off' ? `Message content is not available for ${network}.` : (err as ApiError).message); }
+  };
+  const n = note.trim().length;
+  return <Dialog title="Open this conversation?" onClose={onClose}><form className="stack" onSubmit={open}>
+    <p>Choose a reason and add a note. Your access is recorded and visible to {network}.</p>
+    <div className="field"><label htmlFor="reason">Reason</label><select id="reason" value={reason} onChange={(e) => setReason(e.target.value)}><option value="">Choose a reason</option>{(cfg.data?.accessReasons || []).map((r) => <option key={r}>{r}</option>)}</select></div>
+    <div className="field"><label htmlFor="note">Note</label><textarea id="note" value={note} onChange={(e) => setNote(e.target.value)} rows={3} /><p className="hint">{n === 1 ? '1 character, at least 10' : `${n} characters, at least 10`}</p></div>
+    {error && <p className="field-error" role="alert">{error}</p>}
+    <div className="row-end"><button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button><button className="btn btn-primary" disabled={!reason}>Open conversation</button></div>
+  </form></Dialog>;
+}
+
+interface Item { kind: 'message' | 'held'; at: string; source?: string; label?: string; text?: string | null; caption?: string | null; type?: string; imported?: boolean; holder?: string }
+interface Thread { conversation: { id: string; customerNumber: string | null; customerLast4: string; customerName: string | null; holder: string; holdUntil: string | null; ownerLastPhoneAt: string | null; member: { owner: string; state: string } };
+  window: { open: boolean; endsAt: string | null }; access: { endsAt: string }; replies: { on: boolean; takeovers: boolean; sendRule: boolean }; items: Item[] }
+
+/** C06: the thread under a live access; the view ends access on its own timer (AC-SUP-32); the reply box keeps typed text (AC-RPL-12). */
+export function ConversationView() {
+  const { networkId, network } = useNet(); const { conversationId = '' } = useParams();
+  const { data, failed, reload, setData } = useLoad<Thread>(`/api/console/networks/${networkId}/conversations/${conversationId}/thread`);
+  const [ended, setEnded] = useState(false); const [reopen, setReopen] = useState(false);
+  const [text, setText] = useState(''); const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null); const [takeover, setTakeover] = useState(false);
+  const key = useRef(crypto.randomUUID());
+  useTitle(`Customer …${data?.conversation.customerLast4 || ''} · 3Dolphins`);
+  useEffect(() => { if (!data) return; setEnded(false); const ms = new Date(data.access.endsAt).getTime() - Date.now(); const t = setTimeout(() => setEnded(true), Math.max(0, ms)); return () => clearTimeout(t); }, [data]);
+  if (failed && !data) return <section className="stack"><p>Open this conversation with a reason first.</p><button className="btn btn-primary" onClick={() => setReopen(true)}>Open again</button>
+    {reopen && <AccessDialog networkId={networkId} network={network.name} conversationId={conversationId} onClose={() => setReopen(false)} onOpened={() => { setReopen(false); reload(); }} />}</section>;
+  if (!data) return <Loading />;
+  const c = data.conversation;
+  const disabledReason = !data.replies.on ? `Replies from the console are off for ${network.name}.` : c.member.state !== 'connected' ? 'This number is not connected, so replies cannot be sent.'
+    : !data.window.open ? "The customer last wrote more than 24 hours ago. WhatsApp allows a reply only within 24 hours of the customer's last message."
+    : data.replies.sendRule && c.holder === 'owner' && !data.replies.takeovers ? `The salesperson is handling this chat, and takeovers are off for ${network.name}.` : null; // MSG-101
+  const send = async (withTakeover = false) => {
+    if (!text.trim() || busy) return; setBusy(true); setError(null);
+    try {
+      await api('POST', `/api/console/networks/${networkId}/conversations/${conversationId}/replies`, { text, requestKey: key.current, takeover: withTakeover });
+      setText(''); key.current = crypto.randomUUID(); setTakeover(false); reload();
+    } catch (err) {
+      const e = err as ApiError;
+      if (e.code === 'takeover_needed') setTakeover(true);
+      else if (e.code === 'no_access') { setEnded(true); setError(`Your access ended at ${clock(data.access.endsAt)}. Open the conversation again with a reason to send your reply. Your text is kept.`); }
+      else if (e.code === 'meta_refused') setError(`Not sent. WhatsApp refused this message: ${e.body.reason || 'unknown reason'}.`);
+      else setError('Not sent. Try again.'); // MSG-103
+      key.current = e.code === 'takeover_needed' ? key.current : crypto.randomUUID();
+    } finally { setBusy(false); }
+  };
+  const composer = disabledReason ? <p className="composer-off"><Icon name="alert" />{disabledReason}</p> : (
+    <form className="composer" onSubmit={(e) => { e.preventDefault(); send(false); }}>
+      <textarea aria-label="Reply to the customer" placeholder="Write a reply to the customer" maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} rows={2}
+        onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(false); } }} />
+      <div className="row-between"><span className="hint">{text.length} of 1,000 characters</span>
+        <button className="btn btn-primary btn-lg" disabled={!text.trim() || busy} aria-busy={busy || undefined}>{busy && <span className="spinner" aria-hidden="true" />}{busy ? 'Sending' : 'Send'}</button></div>
+      {error && <p className="field-error" role="alert">{error}</p>}
+    </form>);
+  return (
+    <section className="page">
+      <nav className="crumbs"><Link to={`/n/${networkId}/conversations`}>Conversations</Link><span aria-hidden="true"> / </span>Customer …{c.customerLast4}</nav>
+      <header className="page-header">
+        <div className="who who-lg"><span className="avatar" aria-hidden="true"><Icon name="user" /></span>
+          <div><h1 className="h1">Customer …{c.customerLast4}</h1><p className="muted">{c.member.owner} · <HolderBadge h={c.holder} until={c.holdUntil} /></p></div></div>
+      </header>
+      <div className="convo">
+        <section className="panel panel-flush convo-thread" aria-label="Conversation">
+          {ended ? <div className="empty"><p>Your access ended at {clock(data.access.endsAt)}. To read it again, open it with a reason.</p><button className="btn btn-primary" onClick={() => setReopen(true)}>Open again</button></div> : (
+            <ol className="thread">{data.items.map((it, i) => {
+              const day = new Date(new Date(it.at).getTime() + 7 * 3600000).toISOString().slice(0, 10);
+              const prev = i ? new Date(new Date(data.items[i - 1].at).getTime() + 7 * 3600000).toISOString().slice(0, 10) : null;
+              return [day !== prev && <li key={`d${i}`} className="day-sep" role="separator"><span>{timeText(it.at).split(',')[0]}</span></li>,
+                it.kind === 'held'
+                  ? <li key={i} className="held-line"><Icon name="pause" />{clock(it.at)} · {it.holder === 'owner' ? 'Automation was held: the owner had the conversation.' : 'Automation was held: an agent had the conversation.'}</li>
+                  : <li key={i} className={`bubble bubble-${it.source}`}><span className="bubble-meta">{it.imported ? 'Imported · ' : ''}{it.label} · {clock(it.at)}</span>
+                    <p>{it.type === 'text' ? it.text : it.type === 'unsupported' ? 'Message type not supported' : `${it.type} · file not shown`}{it.caption ? ` ${it.caption}` : ''}</p></li>];
+            })}</ol>)}
+          <div className="convo-foot">{composer}</div>
+        </section>
+        <aside className="panel convo-side" aria-label="Details">
+          <h2 className="h3">Customer</h2>
+          <dl className="kv"><dt>Name</dt><dd>{ended ? '' : c.customerName || 'None'}</dd><dt>Number</dt><dd className="nowrap">{ended ? `…${c.customerLast4}` : c.customerNumber}</dd><dt>Member</dt><dd>{c.member.owner}</dd></dl>
+          <h2 className="h3">Holder</h2>
+          <p>{holderText(c.holder, c.holdUntil)}</p>
+          <h2 className="h3">Service window</h2>
+          <p className={data.window.open ? 'ok-text' : 'muted'}>{data.window.open ? `Service window open until ${timeText(data.window.endsAt)}` : 'Service window closed. Messages sent from the phone do not open it.'}</p>
+          <h2 className="h3">Your access</h2>
+          <p>{ended ? `Your access ended at ${clock(data.access.endsAt)}.` : `Your access ends at ${clock(data.access.endsAt)}.`}</p>
+          <p className="note"><Icon name="alert" />Group chats and calls are not included.</p>
+        </aside>
+      </div>
+      {takeover && <Dialog title="Take over from the salesperson?" onClose={() => setTakeover(false)}>
+        <p>{c.member.owner} replied from the phone at {c.ownerLastPhoneAt ? clock(c.ownerLastPhoneAt) : ''}. If you send, automation stays held, and {c.member.owner} can still reply from the phone.</p>
+        <div className="row-end"><button className="btn btn-secondary" onClick={() => setTakeover(false)}>Cancel</button><button className="btn btn-primary" onClick={() => send(true)}>Take over and send</button></div></Dialog>}
+      {reopen && <AccessDialog networkId={networkId} network={network.name} conversationId={conversationId} onClose={() => setReopen(false)} onOpened={() => { setReopen(false); setData(null); reload(); }} />}
+    </section>
+  );
+}

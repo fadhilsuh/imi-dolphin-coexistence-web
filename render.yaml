@@ -1,0 +1,22 @@
+# Staging: a Render static site. /api/* is rewritten to the onboarding service so the browser talks to one origin (Technical
+# Design D4: first-party SameSite=Strict cookies). The external rewrite is an assumption to confirm on Render on day one.
+services:
+  - type: web
+    name: imi-coex-console
+    runtime: static
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /api/*
+        destination: https://imi-es-backend.onrender.com/api/*
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: Content-Security-Policy
+        value: "default-src 'self'; script-src 'self' https://connect.facebook.net; frame-src https://www.facebook.com https://web.facebook.com; connect-src 'self' https://*.facebook.com; img-src 'self' data: https://*.facebook.com https://*.fbcdn.net; style-src 'self' 'unsafe-inline'; font-src 'self'; frame-ancestors 'none'"
+      - path: /*
+        name: Referrer-Policy
+        value: no-referrer

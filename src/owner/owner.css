@@ -1,0 +1,30 @@
+/* Owner's pages (handoff §9.2, §9.3). Phone first; a 560 px centred column from 768 px. */
+.op-page { min-height: 100dvh; display: flex; flex-direction: column; padding: 12px 16px 0; gap: 16px; font-size: 15px; line-height: 22px; }
+.op-header { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
+.op-brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; line-height: 20px; }
+.op-main { display: flex; flex-direction: column; gap: 16px; flex: 1; }
+.op-heading { display: flex; flex-direction: column; gap: 4px; }
+.op-heading h1, .op-message h1 { font-size: 20px; line-height: 28px; font-weight: 700; letter-spacing: -0.005em; overflow-wrap: anywhere; }
+.op-muted { color: var(--text-muted); }
+.op-card h2 { font-size: 15px; line-height: 22px; font-weight: 700; }
+.op-list { padding-left: 28px; display: flex; flex-direction: column; gap: 12px; }
+.op-list li::marker { font-weight: 600; }
+.op-consent { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--border-strong); background: var(--bg-surface); }
+.op-consent.is-ticked { background: var(--bg-accent-soft); }
+.op-consent input { margin: 3px 0 0; width: 16px; height: 16px; accent-color: var(--bg-primary); flex: none; }
+.op-bar { position: sticky; bottom: 0; margin: 0 -16px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--bg-surface);
+  border-top: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: 8px; }
+.op-status { display: flex; gap: 8px; align-items: center; font-weight: 600; }
+.op-tick { color: var(--text-success); flex: none; }
+.op-progress { display: flex; gap: 8px; align-items: center; padding: 12px; border-radius: var(--radius-md); background: var(--bg-page); box-shadow: var(--shadow-hairline); }
+.op-switch { display: inline-flex; padding: 2px; border-radius: var(--radius-md); background: var(--bg-subtle); }
+.op-switch button { width: 48px; height: 40px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-default); font: 500 13px/20px var(--font); }
+.op-switch button.is-on { background: var(--bg-surface); box-shadow: var(--shadow-hairline); }
+.op-message { display: flex; flex-direction: column; gap: 8px; }
+.op-icon { flex: none; }
+.op-icon-check { color: var(--text-success); } .op-icon-warning { color: var(--text-warning); } .op-icon-info, .op-icon-link-off { color: var(--icon-default); }
+@media (pointer: coarse) { .op-switch button { height: 44px; } }
+@media (min-width: 768px) {
+  .op-page { width: 560px; margin: 0 auto; padding: 24px 0; }
+  .op-bar { position: static; margin: 0; border: 0; border-radius: var(--radius-lg); box-shadow: var(--shadow-hairline); padding: 20px; }
+}
