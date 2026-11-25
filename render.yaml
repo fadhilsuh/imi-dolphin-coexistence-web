@@ -2,7 +2,7 @@
 # Design D4: first-party SameSite=Strict cookies). The external rewrite is an assumption to confirm on Render on day one.
 services:
   - type: web
-    name: imi-coex-console
+    name: imi-coex-web
     runtime: static
     buildCommand: npm ci && npm run build
     staticPublishPath: dist
