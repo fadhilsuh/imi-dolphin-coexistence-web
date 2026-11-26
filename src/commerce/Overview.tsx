@@ -11,7 +11,7 @@ import { checkCatalog, readiness } from './quality';
 import { CommerceError, useCommerce, useNow } from './store';
 import type { Channel } from './types';
 import { CHANNEL_LABEL } from './types';
-import { ago, ChannelMark, CheckoutBadge, ConceptNote, money, plural, PublishBadge, Score, SourceTag } from './ui';
+import { ago, ChannelMark, CheckoutBadge, money, plural, PublishBadge, Score, SourceTag } from './ui';
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const WIB = 7 * 3600_000;
@@ -55,7 +55,7 @@ export function Overview() {
   ];
 
   return <section className="page">
-    <header className="page-header"><div><div className="row"><h1 className="h1">Commerce</h1><ConceptNote /></div>
+    <header className="page-header"><div><div className="row"><h1 className="h1">Commerce</h1></div>
       <p className="muted">Catalog quality, publishing, product messages and checkouts across WhatsApp, Messenger and Instagram.</p></div>
       <div className="row"><Link className="btn btn-secondary" to={`${base}/catalogs`}><Icon name="box" />Catalogs</Link><Link className="btn btn-primary" to={`${base}/send`}><Icon name="send" />Send products</Link></div></header>
 

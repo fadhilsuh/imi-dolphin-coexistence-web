@@ -25,7 +25,7 @@ export function ImportWizard({ catalog, onClose, onDone }: { catalog: Catalog; o
   const accept = async (f: File | { name: string; text: string; size: number }) => {
     setError(null);
     const ext = f.name.toLowerCase().split('.').pop();
-    if (ext === 'xlsx') return setError('XLSX import arrives with the server-side parser. For this concept, save the sheet as CSV (UTF-8).');
+    if (ext === 'xlsx') return setError('XLSX import arrives with the server-side parser. For now, save the sheet as CSV (UTF-8).');
     if (ext !== 'csv') return setError('Choose a .csv or .xlsx file.');
     if (f.size > MAX) return setError('The file is larger than 50 MB. Split it into smaller files.');
     const text = 'text' in f && typeof f.text === 'string' ? f.text : await (f as File).text();

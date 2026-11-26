@@ -9,7 +9,7 @@ import { useNet, useTitle, useToast } from '../coex/common';
 import { CommerceError, useCommerce, useNow } from './store';
 import type { Channel } from './types';
 import { CHANNEL_LABEL } from './types';
-import { ago, ChannelMark, ConceptNote } from './ui';
+import { ago, ChannelMark } from './ui';
 
 const days = (iso: string | null) => (iso ? Math.ceil((Date.parse(iso) - Date.now()) / 86400000) : 0);
 
@@ -21,7 +21,7 @@ export function Connection() {
   const act = async (fn: () => Promise<unknown>, done: string) => { try { await fn(); toast(done); } catch (e) { toast(e instanceof CommerceError ? e.message : 'Something went wrong.'); } };
   const catalogs = db.catalogs.filter((c) => c.status === 'active');
   return <section className="page">
-    <header className="page-header"><div><div className="row"><h1 className="h1">Meta connection</h1><ConceptNote /></div>
+    <header className="page-header"><div><div className="row"><h1 className="h1">Meta connection</h1></div>
       <p className="muted">The Meta business portfolio, catalogs and channel accounts this network publishes and sends through.</p></div></header>
 
     {conn.status === 'token_expired' && <div className="alert alert-danger"><Icon name="alert" /><strong>Meta access has expired.</strong><span>Publishing, syncing and sending are paused until an admin re-authorizes.</span>
@@ -71,7 +71,7 @@ export function Connection() {
         <ul className="timeline">{db.audit.slice(0, 10).map((a) => <li key={a.id}><span className="tl-dot" /><span><b>{a.action}</b> · {a.actor}<span className="sub">{a.detail} · {ago(a.at).toLowerCase()}, {clock(a.at)} WIB</span></span></li>)}</ul></section>
     </div>
 
-    {admin && <section className="dev-box"><p className="row"><Icon name="flask" /><b>Concept switches</b><span className="muted">Show what happens when Meta misbehaves.</span></p>
+    {admin && <section className="dev-box"><p className="row"><Icon name="flask" /><b>Test controls</b><span className="muted">Show what happens when Meta misbehaves.</span></p>
       <div className="row">
         <button className="btn btn-secondary btn-sm" onClick={() => { cm.demo.tokenSoon(); toast('Token now expires in 2 days.'); }}>Token expires soon</button>
         <button className="btn btn-secondary btn-sm" onClick={() => { cm.demo.expireToken(); toast('Token expired.'); }}>Expire the token</button>

@@ -9,7 +9,7 @@ import { useNet, useTitle, useToast } from '../coex/common';
 import { checkCatalog, ISSUE_TEXT, readiness, type IssueCode } from './quality';
 import { CommerceError, useCommerce, useNow } from './store';
 import { AVAILABILITY, PUBLISH_LABEL, QUALITY_LABEL, SOURCE_LABEL, type Source } from './types';
-import { ago, ConceptNote, money, plural, PublishBadge, QualityBadge, ReviewBadge, Score, Stack, Thumb } from './ui';
+import { ago, money, plural, PublishBadge, QualityBadge, ReviewBadge, Score, Stack, Thumb } from './ui';
 import { SOURCE_ICON } from './Catalogs';
 import { ProductEditor } from './ProductEditor';
 import { ImportWizard } from './ImportWizard';
@@ -46,7 +46,7 @@ export function CatalogView() {
   return <section className="page">
     <nav className="crumbs" aria-label="Breadcrumb"><Link to={`/n/${networkId}/commerce/catalogs`}><Icon name="back" />Catalogs</Link></nav>
     <header className="page-header">
-      <div><div className="row"><h1 className="h1">{c.name}</h1>{c.status === 'archived' && <span className="badge">Archived</span>}<ConceptNote /></div>
+      <div><div className="row"><h1 className="h1">{c.name}</h1>{c.status === 'archived' && <span className="badge">Archived</span>}</div>
         <p className="muted row"><span className="src-inline"><Icon name={SOURCE_ICON[c.source]} size={14} />{SOURCE_LABEL[c.source]}</span>· {c.currency}
           · {c.metaCatalogId ? <span>Meta catalog <span className="mono">{c.metaCatalogId}</span></span> : 'Not on Meta yet'} · Last sync {ago(c.lastSyncAt).toLowerCase()}</p></div>
       {admin && c.status === 'active' && <div className="row">

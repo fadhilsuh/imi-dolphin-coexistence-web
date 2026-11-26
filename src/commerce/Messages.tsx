@@ -10,7 +10,7 @@ import { useNet, useTitle, useToast } from '../coex/common';
 import { CommerceError, useCommerce, useNow } from './store';
 import type { Channel, DeliveryStatus, ProductMessage } from './types';
 import { CHANNEL_LABEL, DELIVERY_LABEL, KIND_LABEL } from './types';
-import { ago, ChannelMark, ConceptNote, DeliveryBadge, plural, SourceTag } from './ui';
+import { ago, ChannelMark, DeliveryBadge, plural, SourceTag } from './ui';
 
 export function Messages() {
   const { networkId, network } = useNet(); useTitle(`${network.name} · Product messages · 3Dolphins`);
@@ -23,7 +23,7 @@ export function Messages() {
   const conv = (id: string) => db.conversations.find((c) => c.id === id);
   const retry = async (id: string) => { try { await cm.retryMessage(id); toast('Sent again. Waiting for Meta.'); } catch (e) { toast(e instanceof CommerceError ? e.message : 'Could not retry.'); } };
   return <section className="page">
-    <header className="page-header"><div><div className="row"><h1 className="h1">Product messages</h1><ConceptNote /></div><p className="muted">Every product message, with the delivery status Meta reports back.</p></div>
+    <header className="page-header"><div><div className="row"><h1 className="h1">Product messages</h1></div><p className="muted">Every product message, with the delivery status Meta reports back.</p></div>
       <Link className="btn btn-primary" to={`/n/${networkId}/commerce/send`}><Icon name="send" />Send products</Link></header>
     <div className="kpis kpis-4">
       <StatCard label="Submitted" icon={<Icon name="send" />} value={db.messages.length} footer={<SourceTag s="3dolphins" />} onClick={() => set('status', '')} selected={st ? st === '' : undefined} />

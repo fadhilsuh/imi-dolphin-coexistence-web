@@ -41,7 +41,7 @@ export function NetworkShell() {
         </div>
         <p className="side-label">Coexistence</p>
         <ul>{NAV.map(([to, label, icon]) => <li key={to}><NavLink to={`/n/${networkId}/${to}`} onClick={() => setOpen(false)}><Icon name={icon} />{label}</NavLink></li>)}</ul>
-        <p className="side-label side-label-gap">Commerce <span className="side-tag">Concept</span></p>
+        <p className="side-label side-label-gap">Commerce</p>
         <ul>{COMMERCE_NAV.map(([to, label, icon]) => <li key={to}><NavLink end={to === 'commerce'} to={`/n/${networkId}/${to}`} onClick={() => setOpen(false)}><Icon name={icon} />{label}</NavLink></li>)}</ul>
         <div className="account">
           <button type="button" className="account-btn" aria-expanded={menu} aria-haspopup="menu" onClick={() => setMenu(!menu)}>

@@ -12,7 +12,7 @@ import { pickPartner, productBlock, ruleText } from './rules';
 import { CommerceError, useCommerce, useNow } from './store';
 import type { CheckoutSession, CheckoutStatus } from './types';
 import { CHANNEL_LABEL, CHECKOUT_LABEL } from './types';
-import { ago, ChannelMark, CheckoutBadge, ConceptNote, money, plural, SourceTag, Thumb } from './ui';
+import { ago, ChannelMark, CheckoutBadge, money, plural, SourceTag, Thumb } from './ui';
 
 export function Checkout() {
   const { networkId, role, network } = useNet(); useTitle(`${network.name} · Checkout · 3Dolphins`);
@@ -24,7 +24,7 @@ export function Checkout() {
   const partner = (id: string) => db.partners.find((p) => p.id === id);
   const rows = db.sessions.filter((s) => !st || s.status === st);
   return <section className="page">
-    <header className="page-header"><div><div className="row"><h1 className="h1">Checkout</h1><span className="phase-chip">Phase 2</span><ConceptNote /></div>
+    <header className="page-header"><div><div className="row"><h1 className="h1">Checkout</h1><span className="phase-chip">Phase 2</span></div>
       <p className="muted">Move a customer from a product conversation to a partner's checkout and follow the outcome. 3Dolphins never sees card or payment data.</p></div>
       <button className="btn btn-primary" onClick={() => set('new', '1')}><Icon name="cart" />Start checkout</button></header>
     <div className="kpis kpis-4">

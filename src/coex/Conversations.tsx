@@ -1,5 +1,5 @@
 // C04 conversation list, C04a release, C05 content access, C06 view and reply (AC-CNV, AC-SUP-07 to -16, -29, -32, AC-RPL, DT-6, DT-9).
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { api, ApiError } from '../api/client';
 import { Dialog } from '../shell/Shell';
@@ -8,6 +8,7 @@ import { LoadError, Loading, useLoad, useNet, useTitle, useToast } from './commo
 import { StatCard } from '../components/ui/stat-card-clean';
 import { Icon } from '../components/icons';
 import { Select } from '../components/Select';
+import { ProductBubble, ProductsSideBlock, ShareProducts, useChatCommerce } from '../commerce/inbox';
 
 interface ConvRow { id: string; customer: string; latestAt: string; latestFrom: string; holder: string; holdUntil: string | null; member: { id: string; owner: string; branch: string | null }; waitingSince: string | null }
 const FROM: Record<string, string> = { customer: 'Customer', phone: 'Sent from phone', platform: 'Sent from platform', console: 'Sent from the console' };
@@ -112,9 +113,15 @@ export function ConversationView() {
   const [ended, setEnded] = useState(false); const [reopen, setReopen] = useState(false);
   const [text, setText] = useState(''); const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null); const [takeover, setTakeover] = useState(false);
   const key = useRef(crypto.randomUUID()); const threadEnd = useRef<HTMLLIElement>(null);
+  // Share catalog products into this chat (Commerce, FR-MSG-06).
+  const [sharing, setSharing] = useState(false); const { toast, node: toasts } = useToast();
+  const dc = data?.conversation;
+  const chat = useMemo(() => (dc ? { id: dc.id, customerName: dc.customerName, customerLast4: dc.customerLast4, window: { open: !!data?.window.open, endsAt: data?.window.endsAt ?? null } } : null),
+    [dc?.id, dc?.customerName, dc?.customerLast4, data?.window.open, data?.window.endsAt]);
+  const shop = useChatCommerce(networkId, chat);
   useTitle(`Customer …${data?.conversation.customerLast4 || ''} · 3Dolphins`);
   useEffect(() => { if (!data) return; setEnded(false); const ms = new Date(data.access.endsAt).getTime() - Date.now(); const t = setTimeout(() => setEnded(true), Math.max(0, ms)); return () => clearTimeout(t); }, [data]);
-  useEffect(() => { threadEnd.current?.scrollIntoView({ block: 'end' }); }, [data?.items.length]);
+  useEffect(() => { threadEnd.current?.scrollIntoView({ block: 'end' }); }, [data?.items.length, shop.messages.length]);
   if (failed && !data) return <section className="stack"><p>Open this conversation with a reason first.</p><button className="btn btn-primary" onClick={() => setReopen(true)}>Open again</button>
     {reopen && <AccessDialog networkId={networkId} network={network.name} conversationId={conversationId} onClose={() => setReopen(false)} onOpened={() => { setReopen(false); reload(); }} />}</section>;
   if (!data) return <Loading />;
@@ -136,55 +143,78 @@ export function ConversationView() {
       key.current = e.code === 'takeover_needed' ? key.current : crypto.randomUUID();
     } finally { setBusy(false); }
   };
-  const composer = disabledReason ? <p className="composer-off"><Icon name="alert" />{disabledReason}</p> : (
-    <form className="composer" onSubmit={(e) => { e.preventDefault(); send(false); }}>
-      <div className="composer-box">
-        <textarea aria-label="Reply to the customer" placeholder="Write a reply to the customer" maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} rows={2}
-          onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(false); } }} />
-        <div className="composer-bar"><span className="hint">{text.length} of 1,000 characters</span>
-          <button className="btn btn-primary" disabled={!text.trim() || busy} aria-busy={busy || undefined}>{busy ? <span className="spinner" aria-hidden="true" /> : <Icon name="send" />}{busy ? 'Sending' : 'Send'}</button></div>
-      </div>
-      {error && <p className="field-error" role="alert">{error}</p>}
-    </form>);
+  // One timeline: the thread's messages and any products shared into it, oldest first.
+  const timeline = [...data.items.map((it) => ({ at: it.at, it, pm: null })), ...shop.messages.map((pm) => ({ at: pm.createdAt, it: null, pm }))]
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const wibDay = (iso: string) => new Date(new Date(iso).getTime() + 7 * 3600000).toISOString().slice(0, 10);
+  const rows: React.ReactNode[] = []; let lastDay = ''; let lastLabel = '';
+  timeline.forEach(({ at, it, pm }, i) => {
+    if (wibDay(at) !== lastDay) { lastDay = wibDay(at); lastLabel = ''; rows.push(<li key={`d${i}`} className="chat-day" role="separator"><span>{timeText(at).split(',')[0]}</span></li>); }
+    if (pm) { lastLabel = 'product'; rows.push(<ProductBubble key={pm.id} networkId={networkId} m={pm} />); return; }
+    if (!it) return;
+    if (it.kind === 'held') { lastLabel = ''; rows.push(<li key={i} className="chat-event"><Icon name="pause" size={14} />{clock(it.at)} · {it.holder === 'owner' ? 'Automation was held: the owner had the conversation.' : 'Automation was held: an agent had the conversation.'}</li>); return; }
+    const label = `${it.label}${it.imported ? ' · Imported' : ''}`; const showLabel = label !== lastLabel; lastLabel = label;
+    rows.push(<li key={i} className={`chat-msg chat-${it.source}${showLabel ? ' is-first' : ''}`}>
+      {showLabel && <span className="chat-label">{label}</span>}
+      <div className="chat-bubble">
+        {it.type === 'text' ? <p>{it.text}</p> : <p className="chat-file"><Icon name={it.type === 'unsupported' ? 'alert' : 'download'} size={14} />{it.type === 'unsupported' ? 'Message type not supported' : `${it.type} · file not shown`}</p>}
+        {it.caption && <p className="chat-caption">{it.caption}</p>}
+        <time className="chat-time" dateTime={it.at}>{clock(it.at)}</time></div></li>);
+  });
+  const name = !ended && c.customerName ? c.customerName : `Customer …${c.customerLast4}`;
+  const initials = !ended && c.customerName ? c.customerName.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase() : null;
   return (
-    <section className="page">
-      <nav className="crumbs"><Link to={`/n/${networkId}/conversations`}><Icon name="back" />Conversations</Link></nav>
-      <header className="page-header convo-header">
-        <div className="who who-lg"><span className="avatar conv-avatar" aria-hidden="true"><Icon name="user" size={20} /></span>
-          <div><h1 className="h1">Customer …{c.customerLast4}</h1><p className="muted convo-sub"><span>{c.member.owner}</span><HolderBadge h={c.holder} until={c.holdUntil} /></p></div></div>
-        <div className="convo-chips">
-          <span className={`status-chip ${data.window.open ? 'status-ok' : ''}`}><span className="dot" aria-hidden="true" />{data.window.open ? `Service window open until ${timeText(data.window.endsAt)}` : 'Service window closed. Messages sent from the phone do not open it.'}</span>
-          <span className={`status-chip ${ended ? 'status-ended' : ''}`}><Icon name="lock" />{ended ? `Your access ended at ${clock(data.access.endsAt)}.` : `Your access ends at ${clock(data.access.endsAt)}.`}</span>
-        </div>
+    <section className="chat-page" aria-label={`Conversation with ${name}`}>
+      <header className="chat-head">
+        <Link className="chat-back" to={`/n/${networkId}/conversations`} aria-label="Back to conversations"><Icon name="back" size={18} /></Link>
+        <span className="chat-avatar" aria-hidden="true">{initials || <Icon name="user" size={18} />}</span>
+        <div className="chat-title"><h1>{name}</h1>
+          <p>…{c.customerLast4}<span aria-hidden="true">·</span>{c.member.owner}<span aria-hidden="true">·</span>{c.holder === 'none' ? 'Not held' : holderText(c.holder, c.holdUntil)}</p></div>
+        <dl className="chat-status">
+          <div className={data.window.open ? 'is-on' : ''} title={data.window.open ? undefined : 'Messages sent from the phone do not open it.'}><dt className="sr-only">Service window</dt>
+            <dd><span className="chat-dot" aria-hidden="true" />{data.window.open ? `Window open until ${timeText(data.window.endsAt)}` : 'Service window closed'}</dd></div>
+          <div className={ended ? 'is-ended' : ''}><dt className="sr-only">Your access</dt><dd><Icon name="lock" size={14} />{ended ? `Access ended ${clock(data.access.endsAt)}` : `Access until ${clock(data.access.endsAt)}`}</dd></div>
+        </dl>
       </header>
-      <div className="convo">
-        <section className="panel panel-flush convo-thread" aria-label="Conversation">
-          {ended ? <div className="empty-state convo-ended"><span className="empty-icon" aria-hidden="true"><Icon name="lock" size={20} /></span><strong>Your access ended at {clock(data.access.endsAt)}.</strong><p>To read it again, open it with a reason.</p><button className="btn btn-primary" onClick={() => setReopen(true)}>Open again</button></div> : (
-            <ol className="thread">{data.items.map((it, i) => {
-              const day = new Date(new Date(it.at).getTime() + 7 * 3600000).toISOString().slice(0, 10);
-              const prev = i ? new Date(new Date(data.items[i - 1].at).getTime() + 7 * 3600000).toISOString().slice(0, 10) : null;
-              return [day !== prev && <li key={`d${i}`} className="day-sep" role="separator"><span>{timeText(it.at).split(',')[0]}</span></li>,
-                it.kind === 'held'
-                  ? <li key={i} className="held-line"><Icon name="pause" />{clock(it.at)} · {it.holder === 'owner' ? 'Automation was held: the owner had the conversation.' : 'Automation was held: an agent had the conversation.'}</li>
-                  : <li key={i} className={`msg msg-${it.source}`}><span className="bubble-meta">{it.imported && <span className="imported">Imported</span>}{it.label}</span>
-                    <div className={`bubble bubble-${it.source}`}>
-                      {it.type === 'text' ? <p>{it.text}</p> : <p className="bubble-file"><Icon name={it.type === 'unsupported' ? 'alert' : 'download'} />{it.type === 'unsupported' ? 'Message type not supported' : `${it.type} · file not shown`}</p>}
-                      {it.caption && <p className="bubble-caption">{it.caption}</p>}
-                      <time className="bubble-time" dateTime={it.at}>{clock(it.at)}</time></div></li>];
-            })}<li ref={threadEnd} aria-hidden="true" className="thread-end" /></ol>)}
-          <div className="convo-foot">{composer}</div>
+
+      <div className="chat-body">
+        <section className="chat-main" aria-label="Messages">
+          {ended ? <div className="chat-ended"><Icon name="lock" size={20} /><p><strong>Your access ended at {clock(data.access.endsAt)}.</strong> To read it again, open it with a reason.</p>
+            <button className="btn btn-primary" onClick={() => setReopen(true)}>Open again</button></div>
+            : <ol className="chat-thread">{rows}<li ref={threadEnd} aria-hidden="true" className="thread-end" /></ol>}
+          <footer className="chat-foot">
+            {disabledReason ? <p className="chat-locked"><Icon name="lock" size={14} />{disabledReason}</p> : (
+              <form className="chat-compose" onSubmit={(e) => { e.preventDefault(); send(false); }}>
+                <div className="chat-input">
+                  <textarea aria-label="Reply to the customer" placeholder="Write a reply…" maxLength={1000} value={text} rows={1} onChange={(e) => setText(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(false); } }} />
+                  <div className="chat-tools">
+                    <button type="button" className="chat-tool" onClick={() => setSharing(true)} title="Share products"><Icon name="tag" size={16} /><span>Products</span></button>
+                    {text.length > 800 && <span className="chat-count">{text.length}/1,000</span>}
+                    <button className="chat-send" disabled={!text.trim() || busy} aria-busy={busy || undefined} aria-label={busy ? 'Sending' : 'Send reply'}>{busy ? <span className="spinner" aria-hidden="true" /> : <Icon name="send" size={16} />}</button>
+                  </div>
+                </div>
+                <p className="chat-hint">⌘ Enter to send</p>
+                {error && <p className="field-error" role="alert">{error}</p>}
+              </form>)}
+          </footer>
         </section>
-        <aside className="panel convo-side" aria-label="Details">
-          <div className="side-block"><h2 className="h3"><Icon name="user" />Customer</h2>
-            <dl className="kv"><dt>Name</dt><dd>{ended ? '' : c.customerName || 'None'}</dd><dt>Number</dt><dd className="nowrap">{ended ? `…${c.customerLast4}` : c.customerNumber}</dd><dt>Member</dt><dd>{c.member.owner}</dd></dl></div>
-          <div className="side-block"><h2 className="h3"><Icon name="pause" />Holder</h2><p>{holderText(c.holder, c.holdUntil)}</p></div>
-          <p className="note side-note"><Icon name="alert" />Group chats and calls are not included.</p>
+
+        <aside className="chat-info" aria-label="Details">
+          <section><h2>Customer</h2>
+            <dl className="chat-kv"><dt>Name</dt><dd>{ended ? '—' : c.customerName || 'None'}</dd><dt>Number</dt><dd className="nowrap">{ended ? `…${c.customerLast4}` : c.customerNumber}</dd><dt>Member</dt><dd>{c.member.owner}</dd></dl></section>
+          <section><h2>Automation</h2><p>{holderText(c.holder, c.holdUntil)}</p></section>
+          {!ended && <ProductsSideBlock networkId={networkId} conv={shop.conv} messages={shop.messages} sessions={shop.sessions} onShare={disabledReason ? null : () => setSharing(true)} />}
+          <p className="chat-footnote">Group chats and calls are not included.</p>
         </aside>
       </div>
       {takeover && <Dialog title="Take over from the salesperson?" onClose={() => setTakeover(false)}>
         <p>{c.member.owner} replied from the phone at {c.ownerLastPhoneAt ? clock(c.ownerLastPhoneAt) : ''}. If you send, automation stays held, and {c.member.owner} can still reply from the phone.</p>
         <div className="row-end"><button className="btn btn-secondary" onClick={() => setTakeover(false)}>Cancel</button><button className="btn btn-primary" onClick={() => send(true)}>Take over and send</button></div></Dialog>}
       {reopen && <AccessDialog networkId={networkId} network={network.name} conversationId={conversationId} onClose={() => setReopen(false)} onOpened={() => { setReopen(false); setData(null); reload(); }} />}
+      {sharing && shop.conv && <ShareProducts conv={shop.conv} ownerHolds={c.holder === 'owner' ? c.member.owner : null} onClose={() => setSharing(false)}
+        onSent={() => { setSharing(false); toast('Products shared. Delivery status updates in the chat.'); }} />}
+      {toasts}
     </section>
   );
 }

@@ -8,7 +8,7 @@ import { checkCatalog, qualityOf, checkProduct, skuCountsOf } from './quality';
 import { pickPartner, sendChecks } from './rules';
 import type { Draft } from './csv';
 import { seed } from './seed';
-import type { Attribute, Catalog, Channel, CheckoutSession, CheckoutStatus, CommerceDb, MessageKind, Product, ProductMessage, Source } from './types';
+import type { Attribute, Catalog, Channel, CheckoutSession, CheckoutStatus, CommerceDb, Conversation, MessageKind, Product, ProductMessage, Source } from './types';
 import { CHANNEL_LABEL, SOURCE_LABEL } from './types';
 
 const KEY = (networkId: string) => `3d-commerce:v1:${networkId}`;
@@ -256,6 +256,12 @@ function makeActions(networkId: string, actor: string) {
     },
 
     // ---- Product messaging (FR-MSG-01 to -05) ---------------------------------------------------------------------------------
+    /** Make an inbox conversation (e.g. a Coexistence chat) known to commerce, so products can be shared into it (FR-MSG-06). */
+    upsertConversation(c: Omit<Conversation, 'outcome' | 'ageMs'>) {
+      const cur = load(networkId).conversations.find((x) => x.id === c.id);
+      if (cur && cur.lastInboundAt === c.lastInboundAt && cur.contact === c.contact && cur.handle === c.handle) return;
+      m((db) => { const x = db.conversations.find((y) => y.id === c.id); if (x) Object.assign(x, c); else db.conversations.push({ ...c, outcome: 'ok' }); });
+    },
     async send(input: { conversationId: string; kind: MessageKind; productIds: string[]; header: string; body: string }) {
       await wait(700);
       return m((db) => {

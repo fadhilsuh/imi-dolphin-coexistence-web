@@ -44,7 +44,6 @@ export const IssueList = ({ issues }: { issues: Issue[] }) => issues.length === 
   <ul className="issues">{issues.map((i) => <li key={i.code} className={i.blocking ? 'issue-bad' : 'issue-warn'}><Icon name={i.blocking ? 'alert' : 'clock'} size={14} /><span>{i.text}</span>
     <span className="issue-kind">{i.blocking ? 'Blocks publishing' : 'Warning'}</span></li>)}</ul>;
 
-export const ConceptNote = () => <span className="concept-chip" title="Meta, the channels and the checkout partners are simulated in this browser. Nothing is sent."><Icon name="flask" size={12} />Concept · simulated Meta</span>;
 
 export function Score({ value, size = 64 }: { value: number; size?: number }) {
   const sw = size < 40 ? 3.5 : 6; const r = (size - sw - 2) / 2; const c = 2 * Math.PI * r; const col = value >= 85 ? 'var(--green-700)' : value >= 60 ? 'var(--amber-700)' : 'var(--red-700)';

@@ -9,7 +9,7 @@ import { checkCatalog, readiness } from './quality';
 import { CommerceError, useCommerce } from './store';
 import type { Channel, Source } from './types';
 import { SOURCE_LABEL } from './types';
-import { ago, ChannelMark, ConceptNote, plural, Score } from './ui';
+import { ago, ChannelMark, plural, Score } from './ui';
 
 export const SOURCE_ICON: Record<Source, IconName> = { manual: 'edit', file: 'upload', mbe: 'grid', catalog_api: 'plug' };
 
@@ -27,7 +27,7 @@ export function Catalogs() {
   const connected = db.connection.status === 'connected';
   return <section className="page">
     <header className="page-header">
-      <div><div className="row"><h1 className="h1">Catalogs</h1><ConceptNote /></div>
+      <div><div className="row"><h1 className="h1">Catalogs</h1></div>
         <p className="muted">Manage products, check their quality and publish them to Meta for WhatsApp, Messenger and Instagram.</p></div>
       {role === 'admin' && <button className="btn btn-primary" onClick={() => setCreating(true)}><Icon name="plus" />New catalog</button>}
     </header>
@@ -96,7 +96,7 @@ function NewCatalog({ onClose, onDone }: { onClose: () => void; onDone: (id: str
           {x.tag && <span className="src-tag">{x.tag}</span>}
           {off && <span className="src-why">{needsMeta && !connected ? 'Connect Meta first.' : '3Dolphins is not approved for it yet. Use Catalog API instead.'}</span>}</span>
       </button>; })}</div>
-    {!db.connection.mbeEligible && <p className="note"><Icon name="flask" />Concept switch: <button className="btn-link" onClick={() => demo.mbe(true)}>pretend Meta approved 3Dolphins for Meta Business Extension</button></p>}
+    {!db.connection.mbeEligible && <p className="note"><Icon name="flask" />Test control: <button className="btn-link" onClick={() => demo.mbe(true)}>pretend Meta approved 3Dolphins for Meta Business Extension</button></p>}
     <p className="hint">A catalog has one primary source, so updates never conflict. You can change it later with a confirmation.</p>
     {error && <p className="field-error" role="alert">{error}</p>}
     <div className="row-end"><button type="button" className="btn btn-secondary" onClick={() => setStep(1)}><Icon name="back" />Back</button>
