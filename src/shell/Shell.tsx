@@ -1,5 +1,5 @@
 // The console's frame, shared with CP-9 (OQ-16 d): skip link, side navigation (Menu on a phone), network switch, account menu.
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate, useParams } from 'react-router';
 import { api } from '../api/client';
 import { displayName, useMe } from '../auth/session';
@@ -7,6 +7,9 @@ import { Icon, type IconName } from '../components/icons';
 import { Select } from '../components/Select';
 
 const NAV: [string, string, IconName][] = [['board', 'Board', 'board'], ['conversations', 'Conversations', 'chat'], ['dashboard', 'Dashboard', 'chart'], ['follow-up', 'Follow-up', 'clock'], ['access-log', 'Access log', 'shield'], ['settings', 'Settings', 'gear']]; // MSG-68
+// 3Dolphins Commerce concept (BRD v0.2): Quality Catalog, Product Messaging, Partner Checkout Router, Conversion Operations.
+const COMMERCE_NAV: [string, string, IconName][] = [['commerce', 'Overview', 'chart'], ['commerce/catalogs', 'Catalogs', 'box'], ['commerce/send', 'Send products', 'send'],
+  ['commerce/messages', 'Product messages', 'history'], ['commerce/checkout', 'Checkout', 'cart'], ['commerce/connection', 'Meta connection', 'plug']];
 
 export function NetworkShell() {
   const { networkId = '' } = useParams();
@@ -38,6 +41,8 @@ export function NetworkShell() {
         </div>
         <p className="side-label">Coexistence</p>
         <ul>{NAV.map(([to, label, icon]) => <li key={to}><NavLink to={`/n/${networkId}/${to}`} onClick={() => setOpen(false)}><Icon name={icon} />{label}</NavLink></li>)}</ul>
+        <p className="side-label side-label-gap">Commerce <span className="side-tag">Concept</span></p>
+        <ul>{COMMERCE_NAV.map(([to, label, icon]) => <li key={to}><NavLink end={to === 'commerce'} to={`/n/${networkId}/${to}`} onClick={() => setOpen(false)}><Icon name={icon} />{label}</NavLink></li>)}</ul>
         <div className="account">
           <button type="button" className="account-btn" aria-expanded={menu} aria-haspopup="menu" onClick={() => setMenu(!menu)}>
             <span className="avatar" aria-hidden="true">{(me.account.name || me.account.email)[0].toUpperCase()}</span>
@@ -50,7 +55,7 @@ export function NetworkShell() {
           </div>}
         </div>
       </nav>
-      <main id="main" className="content" tabIndex={-1}><Outlet context={{ role: net.role, network: net }} /></main>
+      <main id="main" className="content" tabIndex={-1}><Suspense fallback={null}><Outlet context={{ role: net.role, network: net }} /></Suspense></main>
       {renaming && <NameDialog current={me.account.name || ''} onClose={() => setRenaming(false)} onSaved={async (name) => { setMe({ ...me, account: { ...me.account, name } }); setRenaming(false); await reload(); }} />}
     </div>
   );
