@@ -79,7 +79,11 @@ export function SignIn() {
   const notice = q.get('saved') ? 'Password saved. Sign in to continue.' : q.get('ended') ? 'Your session has ended. Sign in again to continue.' : q.get('changed') ? 'Your password was changed. Sign in again.' : q.get('out') ? "You've signed out." : null;
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setError(null);
-    try { const r = await api<{ resendInSeconds: number }>('POST', '/api/console/auth/sign-in', { email, password: pw }); nav('/sign-in/code', { state: { email, resend: r.resendInSeconds } }); }
+    try {
+      const r = await api<{ step: 'code' | 'done'; resendInSeconds?: number }>('POST', '/api/console/auth/sign-in', { email, password: pw });
+      // 'done': the service signed in without a code (dev-only COEX_SKIP_SIGNIN_CODE).
+      if (r.step === 'done') nav('/', { replace: true }); else nav('/sign-in/code', { state: { email, resend: r.resendInSeconds } });
+    }
     catch (err) {
       setPw(''); // AC-PRV-44: keep the email, empty the password
       const e2 = err as ApiError;
