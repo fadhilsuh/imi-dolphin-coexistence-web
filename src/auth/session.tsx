@@ -23,9 +23,17 @@ export function useRefusal() {
 
 export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
+  const [failed, setFailed] = useState(false);
   const refusal = useRefusal();
   const reload = useCallback(async () => { try { setMe(await api<Me>('GET', '/api/console/me')); } catch (e) { if (!refusal(e)) throw e; } }, [refusal]);
-  useEffect(() => { reload().catch(() => {}); }, [reload]);
+  // Any failure other than a refusal (service down, /api not routed to the service) shows a retry instead of an endless blank Loading.
+  const load = useCallback(() => { setFailed(false); reload().catch(() => setFailed(true)); }, [reload]);
+  useEffect(load, [load]);
+  if (!me && failed) {
+    return <div className="auth-page"><main className="card auth-card" id="main"><span className="brand"><span className="brand-mark" aria-hidden="true">3D</span>3Dolphins</span>
+      <p role="alert">3Dolphins could not load. Check your connection and try again.</p>
+      <button className="btn btn-primary" onClick={load}>Try again</button></main></div>;
+  }
   if (!me) return <div aria-busy="true" style={{ padding: 24 }}><span className="sr-only" role="status">Loading</span></div>;
   return <Ctx.Provider value={{ me, reload, setMe }}>{children}</Ctx.Provider>;
 }
