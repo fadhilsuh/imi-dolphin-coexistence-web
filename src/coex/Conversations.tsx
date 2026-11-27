@@ -10,8 +10,14 @@ import { StatCard } from '../components/ui/stat-card-clean';
 import { Icon } from '../components/icons';
 import { Select } from '../components/Select';
 import { ProductBubble, ProductsSideBlock, ShareProducts, useChatCommerce } from '../commerce/inbox';
+import { WhatsAppMark } from '../components/WhatsAppMark';
 
-interface ConvRow { id: string; customer: string; latestAt: string; latestFrom: string; holder: string; holdUntil: string | null; member: { id: string; owner: string; branch: string | null }; waitingSince: string | null }
+/** Which number a conversation is on: a member's phone (Business app) or one of the network's Business API numbers. */
+const NumberLabel = ({ m }: { m: { owner: string; branch?: string | null; kind?: string } }) => <span className="num-label">
+  {m.kind === 'channel' ? <WhatsAppMark size={13} variant="glyph" /> : <Icon name="phone" size={13} />}{m.owner}{m.branch && ` · ${m.branch}`}</span>;
+const NUMBERS: [string, string][] = [['', 'All numbers'], ['app', 'Members’ phones'], ['api', 'Business API']];
+
+interface ConvRow { id: string; customer: string; latestAt: string; latestFrom: string; holder: string; holdUntil: string | null; member: { id: string; owner: string; branch: string | null; kind?: 'member' | 'channel' }; waitingSince: string | null }
 const FROM: Record<string, string> = { customer: 'Customer', phone: 'Sent from phone', platform: 'Sent from platform', console: 'Sent from the console' };
 /** The holder as a small badge (MSG-47 words). */
 export const HolderBadge = ({ h, until }: { h: string; until: string | null }) => h === 'none'
@@ -41,6 +47,8 @@ export function Conversations() {
     <section className="page">
       <header className="page-header">
         <div><h1 className="h1">Conversations</h1><p className="muted">Customer numbers are masked. Every conversation you open is recorded in the Access log.</p></div>
+        <div className="seg" role="group" aria-label="Numbers">{NUMBERS.map(([v, l]) => <button key={v} type="button" className={`seg-btn${(q.get('numbers') || '') === v ? ' is-on' : ''}`}
+          aria-pressed={(q.get('numbers') || '') === v} onClick={() => set('numbers', v)}>{v === 'api' ? <WhatsAppMark size={14} variant="glyph" /> : v === 'app' ? <Icon name="phone" size={14} /> : null}{l}</button>)}</div>
       </header>
       {q.get('figure') && <p className="chip"><Icon name="chart" />From dashboard: {q.get('figure')} · {q.get('from')} to {q.get('to')} <button className="btn btn-secondary btn-sm" onClick={() => setQ(new URLSearchParams())}>Clear filters</button></p>}
       {!q.toString() && rows.length > 0 && <div className="kpis kpis-4">
@@ -53,7 +61,7 @@ export function Conversations() {
         <div className="filter-bar panel-toolbar" role="group" aria-label="Filters">
           <span className="filter-icon" aria-hidden="true"><Icon name="filter" /></span>
           <Select variant="filter" label="Holder" aria-label="Holder" value={q.get('holder') || ''} onChange={(v) => set('holder', v)}
-            options={[{ value: '', label: 'Any holder' }, { value: 'owner', label: 'Owner' }, { value: 'agent', label: 'Agent' }, { value: 'none', label: 'Not held' }]} />
+            options={[{ value: '', label: 'Any holder' }, ...(q.get('numbers') === 'api' ? [] : [{ value: 'owner', label: 'Owner' }]), { value: 'agent', label: 'Agent' }, { value: 'none', label: 'Not held' }]} />
           <Select variant="filter" label="Unanswered" aria-label="Unanswered" value={q.get('unanswered') || ''} onChange={(v) => set('unanswered', v)}
             options={[{ value: '', label: 'Any' }, { value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]} />
           <Select variant="filter" label="Latest from" aria-label="Latest from" value={q.get('source') || ''} onChange={(v) => set('source', v)}
@@ -63,12 +71,12 @@ export function Conversations() {
         </div>
         {rows.length === 0 ? <div className="empty-state"><span className="empty-icon" aria-hidden="true"><Icon name={q.toString() ? 'filter' : 'inbox'} size={20} /></span>
           {q.toString() ? <><strong>No conversations match these filters.</strong><button className="btn-link" onClick={() => setQ(new URLSearchParams())}>Clear filters</button></>
-            : <><strong>No conversations yet.</strong><p>They appear when a customer writes to this number.</p></>}</div> : (
+            : <><strong>No conversations yet.</strong><p>They appear when a customer writes to a connected number.</p></>}</div> : (
           <div className="table-wrap"><table className="table table-flat conv-table">
             <thead><tr><th>Customer</th><th>Latest message</th><th>Holder</th><th>Unanswered</th><th><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>{rows.map((r) => <tr key={r.id} className={`row-click${r.waitingSince ? ' row-waiting' : ''}`} onClick={() => setOpening(r)}>
               <td><span className="who"><span className="avatar conv-avatar" aria-hidden="true"><Icon name="user" /></span>
-                <span><code className="masked">{r.customer}</code><span className="sub">{r.member.owner}{r.member.branch && ` · ${r.member.branch}`}</span></span></span></td>
+                <span><code className="masked">{r.customer}</code><span className="sub"><NumberLabel m={r.member} /></span></span></span></td>
               <td><span className="block nowrap">{timeText(r.latestAt)}</span><span className={`src src-${r.latestFrom} sub`}>{FROM[r.latestFrom]}</span></td>
               <td><HolderBadge h={r.holder} until={r.holdUntil} /></td>
               <td>{r.waitingSince ? <span className="wait-chip"><Icon name="clock" />{durationText((Date.now() - new Date(r.waitingSince).getTime()) / 1000)}</span> : <span className="muted">No</span>}</td>
@@ -119,7 +127,7 @@ export function AccessDialog({ networkId, network, conversationId, onClose, onOp
 }
 
 interface Item { kind: 'message' | 'held'; at: string; source?: string; label?: string; text?: string | null; caption?: string | null; type?: string; imported?: boolean; holder?: string }
-interface Thread { conversation: { id: string; customerNumber: string | null; customerLast4: string; customerName: string | null; holder: string; holdUntil: string | null; ownerLastPhoneAt: string | null; member: { owner: string; state: string } };
+interface Thread { conversation: { id: string; customerNumber: string | null; customerLast4: string; customerName: string | null; holder: string; holdUntil: string | null; ownerLastPhoneAt: string | null; member: { owner: string; state: string; kind?: 'member' | 'channel' } };
   window: { open: boolean; endsAt: string | null }; access: { endsAt: string }; replies: { on: boolean; takeovers: boolean; sendRule: boolean }; items: Item[] }
 
 /** C06: the thread under a live access; the view ends access on its own timer (AC-SUP-32); the reply box keeps typed text (AC-RPL-12). */
@@ -192,7 +200,7 @@ export function ConversationView() {
         <Link className="chat-back" to={`/n/${networkId}/conversations`} aria-label="Back to conversations"><Icon name="back" size={18} /></Link>
         <span className="chat-avatar" aria-hidden="true">{initials || <Icon name="user" size={18} />}</span>
         <div className="chat-title"><h1>{name}</h1>
-          <p><span className="mono">…{c.customerLast4}</span><span className="chat-sep" aria-hidden="true">·</span><span className="chat-via"><Icon name="phone" size={13} />{c.member.owner}</span></p></div>
+          <p><span className="mono">…{c.customerLast4}</span><span className="chat-sep" aria-hidden="true">·</span><span className="chat-via"><NumberLabel m={c.member} /></span></p></div>
         <ul className="chat-chips" aria-label="Conversation status">
           <li className={`chat-chip ${data.window.open ? 'is-ok' : ''}`} title={data.window.open ? 'Free-form replies are possible until then.' : 'Messages sent from the phone do not open it.'}>
             <span className="chat-dot" aria-hidden="true" />{data.window.open ? `Window open · until ${timeText(data.window.endsAt)}` : 'Window closed'}</li>
@@ -231,7 +239,7 @@ export function ConversationView() {
             <div><p className="chat-who-name">{ended ? `Customer …${c.customerLast4}` : c.customerName || 'Customer'}</p>
               <p className="mono chat-who-num">{ended ? `…${c.customerLast4}` : c.customerNumber}</p></div></section>
           <section><h2>Details</h2>
-            <dl className="chat-kv"><dt>Member</dt><dd>{c.member.owner}</dd>
+            <dl className="chat-kv"><dt>{c.member.kind === 'channel' ? 'Number' : 'Member'}</dt><dd><NumberLabel m={c.member} /></dd>
               <dt>Holder</dt><dd>{holderText(c.holder, c.holdUntil)}</dd>
               <dt>Window</dt><dd>{data.window.open ? `Open until ${timeText(data.window.endsAt)}` : 'Closed'}</dd>
               <dt>Access</dt><dd>{ended ? `Ended ${clock(data.access.endsAt)}` : `Until ${clock(data.access.endsAt)}`}</dd></dl></section>

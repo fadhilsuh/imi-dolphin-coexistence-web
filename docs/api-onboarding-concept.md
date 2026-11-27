@@ -36,10 +36,23 @@ business's Meta account until it is deleted in WhatsApp Manager.
 To try it on staging: a spare number that is not on WhatsApp and can receive an SMS or a call, the backend deployed with
 migration 013, and `META_WEBHOOK_OVERRIDE_URL` with its verify token set (the `callback_set` step is required).
 
+## Built: conversations on channels (real)
+
+A connected channel gets its own row in the service's `members` table with `kind = 'channel'` (migration 014; channels
+connected earlier are backfilled). Its messages therefore use the same intake, conversations, send rule, content access,
+follow-up, live updates and events as a member's phone. Member-only work skips channels: the Members board, contacts and
+history sync, risk flags and owner emails, the Coexistence connection check. Disconnecting a channel removes that row, so its
+later messages are no longer taken.
+
+In the console, **Conversations** has a switch: All numbers, Members' phones, Business API (`?numbers=app|api`). Each
+conversation shows its number: a phone and the member's name, or the WhatsApp mark and the channel's name. A channel has no
+owner on a phone, so its chats are held only by agents' replies, the holder filter offers no "Owner", and Follow-up shows
+"Agents answer" instead of Remind owner (the service refuses a reminder with `channel_no_owner`). Events to the sending
+system carry `numberType`: `business_app` or `business_api`.
+
 ## Next
 
-- **Conversations on channels**: intake of a channel's messages, the Business API view of Conversations, replying. The rule for
-  who can reply now and how is ready: `replyState` (`src/apinum/replyState.ts`), mirroring the service's send rule.
+- **The reply state in the list** (`replyState`, `src/apinum/replyState.ts`): needs the window's end time in the list answer.
 - **Catalog on a channel**: `POST /{waba_id}/product_catalogs` with `catalog_id`, then
   `POST /{phone_id}/whatsapp_commerce_settings`; first test whether a 3Dolphins-owned catalog can be connected (decision 6).
 - **Status webhooks**: `phone_number_quality_update`, `phone_number_name_update`, `account_update`, so changes show without a

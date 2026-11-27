@@ -44,7 +44,7 @@ function useDismiss(open: boolean, close: () => void) {
   return ref;
 }
 
-interface WaitingRow { id: string; conversation: string; customer: string; startedAt: string; member: { id: string; owner: string } }
+interface WaitingRow { id: string; conversation: string; customer: string; startedAt: string; member: { id: string; owner: string; kind?: 'member' | 'channel' } }
 interface BoardRow { id: string; owner_name: string; state: string; needs_action: boolean }
 const waitedFor = (iso: string) => { const m = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60000)); return m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h` : `${Math.floor(m / 1440)} d`; };
 const NEEDS: Record<string, string> = { invited: 'Invitation not used yet', sync_missed: 'Sync missed: must connect again', disconnected: 'Disconnected from the app' };
@@ -69,7 +69,7 @@ function Notifications({ networkId, admin }: { networkId: string; admin: boolean
       {!total ? <div className="notif-empty"><span className="notif-ok" aria-hidden="true"><Icon name="check" size={18} /></span><strong>You’re all caught up</strong><span className="muted">No customer is waiting and no member needs you.</span></div> : <>
         {w.length > 0 && <section><h3>Customers waiting</h3><ul>{w.slice(0, 5).map((r) => <li key={r.id}><Link to={`/n/${networkId}/follow-up`} onClick={close} className="notif-item">
           <span className="notif-icon is-wait" aria-hidden="true"><Icon name="clock" size={14} /></span>
-          <span className="notif-text"><span>Customer {r.customer} is waiting</span><span className="muted">{r.member.owner}’s phone · {waitedFor(r.startedAt)}</span></span></Link></li>)}</ul>
+          <span className="notif-text"><span>Customer {r.customer} is waiting</span><span className="muted">{r.member.kind === 'channel' ? `${r.member.owner} (Business API)` : `${r.member.owner}’s phone`} · {waitedFor(r.startedAt)}</span></span></Link></li>)}</ul>
           {w.length > 5 && <Link className="notif-more" to={`/n/${networkId}/follow-up`} onClick={close}>See all {w.length} in Follow-up</Link>}</section>}
         {m.length > 0 && <section><h3>Members need you</h3><ul>{m.slice(0, 5).map((r) => <li key={r.id}><Link to={`/n/${networkId}/members/${r.id}`} onClick={close} className="notif-item">
           <span className="notif-icon is-member" aria-hidden="true"><Icon name="alert" size={14} /></span>

@@ -734,3 +734,8 @@ input::placeholder, textarea::placeholder { color: var(--text-muted); }
 .wa-empty .btn { margin-top: 8px; }
 .wa-page-title { display: flex; align-items: center; gap: 14px; }
 @media (max-width: 767px) { .wa-item-health { display: none; } }
+
+/* Which number a conversation is on: a phone (member) or the WhatsApp mark (Business API number). */
+.num-label { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.num-label .icon { color: var(--icon-default); }
+.page-header .seg { align-self: center; }

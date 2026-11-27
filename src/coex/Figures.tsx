@@ -6,6 +6,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { StatCard } from '../components/ui/stat-card-clean';
 import { TrendChart } from '../components/ui/trend-chart-clean';
 import { Icon, type IconName } from '../components/icons';
+import { WhatsAppMark } from '../components/WhatsAppMark';
 import { Select } from '../components/Select';
 import { api, ApiError } from '../api/client';
 import { Dialog } from '../shell/Shell';
@@ -172,7 +173,7 @@ export function AccessLog() {
   );
 }
 
-interface FRow { id: number; customer: string; startedAt: string; holder: string; member: { owner: string; branch: string | null; state: string }; lastReminderAt: string | null; nextReminderAt: string | null }
+interface FRow { id: number; customer: string; startedAt: string; holder: string; member: { owner: string; branch: string | null; state: string; kind?: 'member' | 'channel' }; lastReminderAt: string | null; nextReminderAt: string | null }
 export function FollowUp() {
   const { networkId, network } = useNet(); useTitle(`${network.name} · Follow-up · 3Dolphins`);
   const [q, setQ] = useSearchParams();
@@ -203,10 +204,11 @@ export function FollowUp() {
         <div className="filters panel-toolbar"><input aria-label="Branch" placeholder="Branch" value={q.get('branch') || ''} onChange={(e) => { const n = new URLSearchParams(q); if (e.target.value) n.set('branch', e.target.value); else n.delete('branch'); setQ(n); }} /></div>
         {data.rows.length === 0 ? <div className="empty"><Icon name="check" size={20} /><p>No customers have waited longer than the unanswered threshold.</p></div> :
           <div className="table-wrap"><table className="table table-flat"><thead><tr><th>Owner</th><th>Branch</th><th>Customer</th><th>Waiting since</th><th>Waiting</th><th>Holder</th><th><span className="sr-only">Actions</span></th></tr></thead>
-            <tbody>{data.rows.map((r) => <tr key={r.id}><td><span className="who"><span className="avatar sm" aria-hidden="true">{r.member.owner[0]}</span>{r.member.owner}</span></td><td>{r.member.branch || 'None'}</td>
+            <tbody>{data.rows.map((r) => <tr key={r.id}><td><span className="who">{r.member.kind === 'channel' ? <WhatsAppMark size={22} variant="soft" /> : <span className="avatar sm" aria-hidden="true">{r.member.owner[0]}</span>}{r.member.owner}</span></td><td>{r.member.branch || 'None'}</td>
               <td><code className="masked">{r.customer}</code></td><td className="nowrap">{timeText(r.startedAt)}</td>
               <td><span className="badge badge-sync_missed">{durationText((Date.now() - new Date(r.startedAt).getTime()) / 1000)}</span></td><td>{r.holder === 'none' ? <span className="muted">Not held</span> : r.holder === 'owner' ? 'Owner' : 'Agent'}</td>
-              <td><div className="row row-end">{r.member.state === 'removed' ? <span className="sub">Member removed</span> : <button className="btn btn-secondary btn-sm" onClick={() => remind(r)}>Remind owner</button>}
+              <td><div className="row row-end">{r.member.state === 'removed' ? <span className="sub">{r.member.kind === 'channel' ? 'Number disconnected' : 'Member removed'}</span> : r.member.kind === 'channel'
+                ? <span className="sub" title="A Business API number has no owner to remind: an agent answers it.">Agents answer</span> : <button className="btn btn-secondary btn-sm" onClick={() => remind(r)}>Remind owner</button>}
                 <button className="btn btn-secondary btn-sm" onClick={() => setDismissing(r)}>Dismiss</button></div></td></tr>)}</tbody></table></div>}
       </section>
       {dismissing && <Dialog title="Dismiss this row?" onClose={() => setDismissing(null)}>
