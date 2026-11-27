@@ -6,10 +6,16 @@ import { displayName, useMe } from '../auth/session';
 import { Icon, type IconName } from '../components/icons';
 import { Select } from '../components/Select';
 
-const NAV: [string, string, IconName][] = [['board', 'Board', 'board'], ['conversations', 'Conversations', 'chat'], ['dashboard', 'Dashboard', 'chart'], ['follow-up', 'Follow-up', 'clock'], ['access-log', 'Access log', 'shield'], ['settings', 'Settings', 'gear']]; // MSG-68
-// 3Dolphins Commerce concept (BRD v0.2): Quality Catalog, Product Messaging, Partner Checkout Router, Conversion Operations.
-const COMMERCE_NAV: [string, string, IconName][] = [['commerce', 'Overview', 'chart'], ['commerce/catalogs', 'Catalogs', 'box'], ['commerce/send', 'Send products', 'send'],
-  ['commerce/messages', 'Product messages', 'history'], ['commerce/checkout', 'Checkout', 'cart'], ['commerce/connection', 'Meta connection', 'plug']];
+type Item = [string, string, IconName];
+/** The side navigation, grouped by job (PRODUCT.md, decided 28 Nov 2026). Settings sits apart, at the bottom, with the account. */
+const GROUPS: [string, Item[]][] = [
+  ['Network', [['board', 'Members', 'board']]],
+  ['Inbox', [['conversations', 'Conversations', 'chat'], ['follow-up', 'Follow-up', 'clock']]],
+  ['Insights', [['dashboard', 'Dashboard', 'chart'], ['access-log', 'Access log', 'shield']]],
+  // 3Dolphins Commerce concept (BRD v0.2): Quality Catalog, Product Messaging, Partner Checkout Router, Conversion Operations.
+  ['Commerce', [['commerce', 'Overview', 'grid'], ['commerce/catalogs', 'Catalogs', 'box'], ['commerce/send', 'Send products', 'send'],
+    ['commerce/messages', 'Product messages', 'history'], ['commerce/checkout', 'Checkout', 'cart'], ['commerce/connection', 'Meta connection', 'plug']]],
+];
 
 export function NetworkShell() {
   const { networkId = '' } = useParams();
@@ -27,7 +33,7 @@ export function NetworkShell() {
         <button type="button" className="icon-btn" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="menu" /><span>Menu</span></button>
         <span className="brand"><span className="brand-mark" aria-hidden="true">3D</span>3Dolphins</span>
       </header>
-      <nav className={`side${open ? ' is-open' : ''}`} aria-label="Coexistence">
+      <nav className={`side${open ? ' is-open' : ''}`} aria-label="Main">
         <div className="side-top">
           <span className="brand"><span className="brand-mark" aria-hidden="true">3D</span>3Dolphins</span>
         </div>
@@ -39,10 +45,12 @@ export function NetworkShell() {
               onChange={(v) => nav(v === '__all' ? '/' : `/n/${v}/board`)}
               options={[...me.networks.map((n) => ({ value: n.id, label: n.name })), { value: '__all', label: 'Your networks' }]} /></span>)}
         </div>
-        <p className="side-label">Coexistence</p>
-        <ul>{NAV.map(([to, label, icon]) => <li key={to}><NavLink to={`/n/${networkId}/${to}`} onClick={() => setOpen(false)}><Icon name={icon} />{label}</NavLink></li>)}</ul>
-        <p className="side-label side-label-gap">Commerce</p>
-        <ul>{COMMERCE_NAV.map(([to, label, icon]) => <li key={to}><NavLink end={to === 'commerce'} to={`/n/${networkId}/${to}`} onClick={() => setOpen(false)}><Icon name={icon} />{label}</NavLink></li>)}</ul>
+        <div className="side-groups">{GROUPS.map(([group, items]) => <section key={group} className="side-group" aria-labelledby={`nav-${group}`}>
+          <h2 id={`nav-${group}`} className="side-label">{group}</h2>
+          <ul>{items.map(([to, label, icon]) => <li key={to}><NavLink end={to === 'commerce'} to={`/n/${networkId}/${to}`} onClick={() => setOpen(false)}><Icon name={icon} size={18} />{label}</NavLink></li>)}</ul>
+        </section>)}</div>
+        <div className="side-foot">
+          <NavLink className="side-settings" to={`/n/${networkId}/settings`} onClick={() => setOpen(false)}><Icon name="gear" size={18} />Settings</NavLink>
         <div className="account">
           <button type="button" className="account-btn" aria-expanded={menu} aria-haspopup="menu" onClick={() => setMenu(!menu)}>
             <span className="avatar" aria-hidden="true">{(me.account.name || me.account.email)[0].toUpperCase()}</span>
@@ -53,6 +61,7 @@ export function NetworkShell() {
             <button role="menuitem" type="button" className="menu-item" onClick={() => { setRenaming(true); setMenu(false); }}><Icon name="user" />Change your name</button>
             <button role="menuitem" type="button" className="menu-item" onClick={signOut}><Icon name="out" />Sign out</button>
           </div>}
+        </div>
         </div>
       </nav>
       <main id="main" className="content" tabIndex={-1}><Suspense fallback={null}><Outlet context={{ role: net.role, network: net }} /></Suspense></main>

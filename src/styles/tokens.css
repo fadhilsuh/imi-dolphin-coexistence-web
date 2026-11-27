@@ -43,7 +43,9 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; }
-body { background: var(--bg-page); color: var(--text-default); font: 400 15px/24px var(--font); -webkit-font-smoothing: antialiased; }
+body { background: var(--bg-page); color: var(--text-default); font: 400 14px/20px var(--font); -webkit-font-smoothing: antialiased; font-feature-settings: 'cv11', 'ss01'; }
+::selection { background: var(--bg-accent-soft); color: var(--text-default); }
+.mono, table td, .tabular { font-variant-numeric: tabular-nums; }
 h1, h2, h3, p, ol, ul { margin: 0; }
 
 /* §2.3 rule 4: one focus ring, never removed */
@@ -58,7 +60,7 @@ button:not(:disabled):not([aria-disabled='true']), a, label[for], input[type='ch
 
 /* Buttons (§2.3 rules 7, 8) */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: var(--radius-sm);
-  font: 500 15px/24px var(--font); padding: 0 14px; height: 32px; }
+  font: 500 14px/20px var(--font); padding: 0 12px; height: 32px; transition: background-color 150ms ease-out, box-shadow 150ms ease-out; }
 .btn-primary { background: var(--bg-primary); color: var(--text-on-primary); }
 .btn-primary:hover:not([aria-disabled='true']):not(:disabled) { background: var(--bg-primary-hover); }
 .btn-primary:active { box-shadow: inset 0 0 0 1px var(--border-strong); }
@@ -72,7 +74,7 @@ button:not(:disabled):not([aria-disabled='true']), a, label[for], input[type='ch
 
 .card { background: var(--bg-surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-hairline); padding: 20px; display: flex; flex-direction: column; gap: 16px; }
 
-.alert { border-radius: var(--radius-lg); padding: 12px; display: flex; flex-direction: column; gap: 4px; font-size: 16px; line-height: 24px; }
+.alert { border-radius: var(--radius-lg); padding: 10px 14px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; line-height: 20px; }
 .alert strong { font-weight: 600; }
 .alert-danger { background: var(--bg-danger-soft); } .alert-danger strong { color: var(--text-danger); }
 .alert-warning { background: var(--bg-warning-soft); } .alert-warning strong { color: var(--text-warning); }

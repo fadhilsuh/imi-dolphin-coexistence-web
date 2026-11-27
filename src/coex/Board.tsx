@@ -36,7 +36,7 @@ function SyncCell({ r }: { r: Row }) {
 
 export function Board() {
   const { networkId, role, network } = useNet();
-  useTitle(`${network.name} · Board · 3Dolphins`);
+  useTitle(`${network.name} · Members · 3Dolphins`);
   const [q, setQ] = useSearchParams(); const nav = useNavigate();
   const qs = q.toString();
   const { data, failed, reload } = useLoad<BoardData>(`/api/console/networks/${networkId}/board${qs ? `?${qs}` : ''}`);
@@ -52,7 +52,7 @@ export function Board() {
   return (
     <section className="page">
       <header className="page-header">
-        <div><h1 className="h1">Board</h1>{line ? <div className="status-wrap"><p className="status-line">{line}</p>
+        <div><h1 className="h1">Members</h1>{line ? <div className="status-wrap"><p className="status-line">{line}</p>
           <span className="progress" role="img" aria-label={`${Math.round((s.connected / s.total) * 100)}%`}><span style={{ width: `${(s.connected / s.total) * 100}%` }} /></span></div> : null}</div>
         <div className="row">
           <button className="btn btn-secondary" onClick={() => downloadCsv(`/api/console/networks/${networkId}/board.csv?${qs}`, 'board.csv')}><Icon name="download" />Export CSV</button>
@@ -156,7 +156,7 @@ export function Member() {
   const KIND: Record<string, string> = { 'MSG-01': 'Invitation', 'MSG-05': 'Invitation reminder', 'MSG-08': 'Sync missed', 'MSG-09': 'Open the app', 'MSG-10': 'Reconnect steps', 'MSG-11': 'Follow-up reminder' };
   return (
     <section className="page">
-      <nav className="crumbs"><Link to={`/n/${networkId}/board`}>Board</Link><span aria-hidden="true"> / </span>{m.owner_name}</nav>
+      <nav className="crumbs"><Link to={`/n/${networkId}/board`}>Members</Link><span aria-hidden="true"> / </span>{m.owner_name}</nav>
       <header className="page-header">
         <div className="who who-lg"><span className="avatar" aria-hidden="true">{m.owner_name[0]}</span>
           <div><h1 className="h1">{m.owner_name}</h1><p className="muted"><span className={`badge badge-${m.state}`}>{STATE[m.state]}</span> {m.number && <span className="nowrap">{m.number}</span>}{m.branch && ` · ${m.branch}`} · {m.owner_email}</p></div></div>
