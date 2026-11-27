@@ -6,7 +6,6 @@ import { Dialog } from '../shell/Shell';
 import { clock, durationText, timeText } from '../lib/time';
 import { LoadError, Loading, useLoad, useNet, useTitle, useToast } from './common';
 import { useLive } from './live';
-import { ApiConversationsList } from '../apinum/pages';
 import { StatCard } from '../components/ui/stat-card-clean';
 import { Icon } from '../components/icons';
 import { Select } from '../components/Select';
@@ -29,14 +28,6 @@ export function Conversations() {
   const [release, setRelease] = useState<ConvRow | null>(null); const [opening, setOpening] = useState<ConvRow | null>(null);
   const { toast, node } = useToast();
   const set = (k: string, v: string) => { const n = new URLSearchParams(q); if (v) n.set(k, v); else n.delete(k); setQ(n); };
-  // Concept: members' phones (real, Coexistence) or the network's Business API channels (simulated, src/apinum)
-  const apiView = q.get('channel') === 'api';
-  const channelSwitch = <div className="seg" role="tablist" aria-label="Numbers">
-    <button role="tab" aria-selected={!apiView} className={`seg-btn${!apiView ? ' is-on' : ''}`} onClick={() => setQ(new URLSearchParams())}><Icon name="phone" size={14} />Members’ phones</button>
-    <button role="tab" aria-selected={apiView} className={`seg-btn${apiView ? ' is-on' : ''}`} onClick={() => setQ(new URLSearchParams({ channel: 'api' }))}><Icon name="plug" size={14} />Business API</button></div>;
-  if (apiView) return <section className="page">
-    <header className="page-header"><div><h1 className="h1">Conversations</h1><p className="muted">Customer numbers are masked. Every conversation you open is recorded in the Access log.</p></div>{channelSwitch}</header>
-    <ApiConversationsList networkId={networkId} /></section>;
   if (failed) return <LoadError view="conversations" retry={reload} />;
   if (!data) return <Loading />;
   const doRelease = async () => {
@@ -50,7 +41,6 @@ export function Conversations() {
     <section className="page">
       <header className="page-header">
         <div><h1 className="h1">Conversations</h1><p className="muted">Customer numbers are masked. Every conversation you open is recorded in the Access log.</p></div>
-        {channelSwitch}
       </header>
       {q.get('figure') && <p className="chip"><Icon name="chart" />From dashboard: {q.get('figure')} · {q.get('from')} to {q.get('to')} <button className="btn btn-secondary btn-sm" onClick={() => setQ(new URLSearchParams())}>Clear filters</button></p>}
       {!q.toString() && rows.length > 0 && <div className="kpis kpis-4">
