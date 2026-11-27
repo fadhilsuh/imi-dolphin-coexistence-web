@@ -160,6 +160,12 @@ export function ConversationView() {
       key.current = e.code === 'takeover_needed' ? key.current : crypto.randomUUID();
     } finally { setBusy(false); }
   };
+  const held = c.holder !== 'none' && c.holdUntil && Date.parse(c.holdUntil) > Date.now() ? c.holder : 'none';
+  const releaseHold = async () => {
+    try { await api('POST', `/api/console/networks/${networkId}/conversations/${conversationId}/release`); toast('Released. Automation may reply again.'); }
+    catch (e) { toast((e as ApiError).code === 'hold_already_ended' ? 'This conversation is no longer held.' : 'Not released. Try again.'); }
+    reload();
+  };
   // One timeline: the thread's messages and any products shared into it, oldest first.
   const timeline = [...data.items.map((it) => ({ at: it.at, it, pm: null })), ...shop.messages.map((pm) => ({ at: pm.createdAt, it: null, pm }))]
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
@@ -186,12 +192,14 @@ export function ConversationView() {
         <Link className="chat-back" to={`/n/${networkId}/conversations`} aria-label="Back to conversations"><Icon name="back" size={18} /></Link>
         <span className="chat-avatar" aria-hidden="true">{initials || <Icon name="user" size={18} />}</span>
         <div className="chat-title"><h1>{name}</h1>
-          <p>…{c.customerLast4}<span aria-hidden="true">·</span>{c.member.owner}<span aria-hidden="true">·</span>{c.holder === 'none' ? 'Not held' : holderText(c.holder, c.holdUntil)}</p></div>
-        <dl className="chat-status">
-          <div className={data.window.open ? 'is-on' : ''} title={data.window.open ? undefined : 'Messages sent from the phone do not open it.'}><dt className="sr-only">Service window</dt>
-            <dd><span className="chat-dot" aria-hidden="true" />{data.window.open ? `Window open until ${timeText(data.window.endsAt)}` : 'Service window closed'}</dd></div>
-          <div className={ended ? 'is-ended' : ''}><dt className="sr-only">Your access</dt><dd><Icon name="lock" size={14} />{ended ? `Access ended ${clock(data.access.endsAt)}` : `Access until ${clock(data.access.endsAt)}`}</dd></div>
-        </dl>
+          <p><span className="mono">…{c.customerLast4}</span><span className="chat-sep" aria-hidden="true">·</span><span className="chat-via"><Icon name="phone" size={13} />{c.member.owner}</span></p></div>
+        <ul className="chat-chips" aria-label="Conversation status">
+          <li className={`chat-chip ${data.window.open ? 'is-ok' : ''}`} title={data.window.open ? 'Free-form replies are possible until then.' : 'Messages sent from the phone do not open it.'}>
+            <span className="chat-dot" aria-hidden="true" />{data.window.open ? `Window open · until ${timeText(data.window.endsAt)}` : 'Window closed'}</li>
+          <li className={`chat-chip ${held === 'none' ? '' : 'is-held'}`}><Icon name={held === 'owner' ? 'phone' : 'user'} size={13} />{held === 'none' ? 'Not held' : `${held === 'owner' ? 'Owner' : 'Agent'} · until ${clock(c.holdUntil!)}`}</li>
+          <li className={`chat-chip ${ended ? 'is-bad' : ''}`}><Icon name="lock" size={13} />{ended ? `Access ended ${clock(data.access.endsAt)}` : `Access until ${clock(data.access.endsAt)}`}</li>
+        </ul>
+        {held === 'agent' && !ended && <button type="button" className="btn btn-secondary btn-sm" onClick={releaseHold}>Release</button>}
       </header>
 
       <div className="chat-body">
@@ -208,19 +216,25 @@ export function ConversationView() {
                   <div className="chat-tools">
                     <button type="button" className="chat-tool" onClick={() => setSharing(true)} title="Share products"><Icon name="tag" size={16} /><span>Products</span></button>
                     {text.length > 800 && <span className="chat-count">{text.length}/1,000</span>}
-                    <button className="chat-send" disabled={!text.trim() || busy} aria-busy={busy || undefined} aria-label={busy ? 'Sending' : 'Send reply'}>{busy ? <span className="spinner" aria-hidden="true" /> : <Icon name="send" size={16} />}</button>
+                    <span className="chat-hint" aria-hidden="true"><kbd>⌘</kbd><kbd>Enter</kbd></span>
+                    <button className="chat-send" disabled={!text.trim() || busy} aria-busy={busy || undefined} aria-label={busy ? 'Sending' : 'Send reply'}>{busy ? <span className="spinner" aria-hidden="true" /> : <><Icon name="send" size={14} /><span>Send</span></>}</button>
                   </div>
                 </div>
-                <p className="chat-hint">⌘ Enter to send</p>
                 {error && <p className="field-error" role="alert">{error}</p>}
               </form>)}
           </footer>
         </section>
 
         <aside className="chat-info" aria-label="Details">
-          <section><h2>Customer</h2>
-            <dl className="chat-kv"><dt>Name</dt><dd>{ended ? '—' : c.customerName || 'None'}</dd><dt>Number</dt><dd className="nowrap">{ended ? `…${c.customerLast4}` : c.customerNumber}</dd><dt>Member</dt><dd>{c.member.owner}</dd></dl></section>
-          <section><h2>Automation</h2><p>{holderText(c.holder, c.holdUntil)}</p></section>
+          <section className="chat-who">
+            <span className="chat-avatar" aria-hidden="true">{initials || <Icon name="user" size={18} />}</span>
+            <div><p className="chat-who-name">{ended ? `Customer …${c.customerLast4}` : c.customerName || 'Customer'}</p>
+              <p className="mono chat-who-num">{ended ? `…${c.customerLast4}` : c.customerNumber}</p></div></section>
+          <section><h2>Details</h2>
+            <dl className="chat-kv"><dt>Member</dt><dd>{c.member.owner}</dd>
+              <dt>Holder</dt><dd>{holderText(c.holder, c.holdUntil)}</dd>
+              <dt>Window</dt><dd>{data.window.open ? `Open until ${timeText(data.window.endsAt)}` : 'Closed'}</dd>
+              <dt>Access</dt><dd>{ended ? `Ended ${clock(data.access.endsAt)}` : `Until ${clock(data.access.endsAt)}`}</dd></dl></section>
           {!ended && <ProductsSideBlock networkId={networkId} conv={shop.conv} messages={shop.messages} sessions={shop.sessions} onShare={disabledReason ? null : () => setSharing(true)} />}
           <p className="chat-footnote">Group chats and calls are not included.</p>
         </aside>

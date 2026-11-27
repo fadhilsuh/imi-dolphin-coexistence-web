@@ -63,7 +63,7 @@ export function ProductsSideBlock({ networkId, conv, messages, sessions, onShare
   return <section><h2>Products</h2>
     <p className={messages.length ? '' : 'muted'}>{messages.length ? `${plural(shared, 'product')} shared in ${plural(messages.length, 'message')}` : 'Nothing shared yet.'}</p>
     {sessions.length > 0 && <ul className="chat-list">{sessions.slice(0, 3).map((s) => <li key={s.id}><span className="mono">{s.id}</span><CheckoutBadge s={s.status} /></li>)}</ul>}
-    <div className="chat-actions">{onShare && <button type="button" className="btn-link" onClick={onShare}>Share products</button>}
-      {conv && delivered && <Link className="btn-link" to={`/n/${networkId}/commerce/checkout?new=1&c=${conv.id}`}>Start checkout</Link>}</div>
+    <div className="chat-actions">{onShare && <button type="button" className="btn btn-secondary btn-sm" onClick={onShare}><Icon name="tag" size={14} />Share products</button>}
+      {conv && delivered && <Link className="btn btn-secondary btn-sm" to={`/n/${networkId}/commerce/checkout?new=1&c=${conv.id}`}><Icon name="cart" size={14} />Start checkout</Link>}</div>
   </section>;
 }
