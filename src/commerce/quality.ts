@@ -1,12 +1,13 @@
 // Catalog quality (FR-QUAL-01 to -03). Blocking issues are limited to what Meta requires for a catalog item (rule 7.2); everything
 // else is a warning. Interpretation for the concept: a product with warnings only is still publishable (open point C-1 in the
 // concept doc), so "ready to publish" = Valid or Warning.
-import { AVAILABILITY, CONDITIONS, type Product, type Quality } from './types';
+import { AVAILABILITY, CONDITIONS, GENDERS, type Product, type Quality } from './types';
 
 export type IssueCode =
   | 'sku_missing' | 'sku_duplicate' | 'title_missing' | 'title_too_long' | 'description_missing' | 'price_invalid' | 'currency_mismatch'
   | 'availability_invalid' | 'condition_invalid' | 'link_invalid' | 'image_missing' | 'image_invalid' | 'brand_missing'
-  | 'description_short' | 'identifier_missing' | 'image_not_https' | 'part_number_missing' | 'out_of_stock' | 'idr_decimals';
+  | 'description_short' | 'identifier_missing' | 'image_not_https' | 'part_number_missing' | 'out_of_stock' | 'idr_decimals'
+  | 'gender_invalid' | 'inventory_invalid' | 'inventory_zero_in_stock' | 'variant_attrs_missing' | 'variant_duplicate';
 
 export interface Issue { code: IssueCode; field: keyof Product | 'attributes'; blocking: boolean; text: string }
 
@@ -19,14 +20,29 @@ export const ISSUE_TEXT: Record<IssueCode, string> = {
   description_short: 'Description is shorter than 30 characters', identifier_missing: 'No GTIN or MPN: Meta matches products better with one',
   image_not_https: 'Image URL is not HTTPS', part_number_missing: 'No part number attribute', out_of_stock: 'Out of stock: customers cannot order it',
   idr_decimals: 'IDR prices normally have no decimals',
+  gender_invalid: 'Gender is not female, male or unisex', inventory_invalid: 'Inventory is not a whole number of 0 or more',
+  inventory_zero_in_stock: 'Marked in stock, but the inventory is 0', variant_attrs_missing: 'Variant without size, color or gender: customers cannot tell it apart',
+  variant_duplicate: 'Another variant in this item group has the same size, color and gender',
 };
+
+/** Variants of one item group among the catalog's active products: how many, and how often each size/color/gender combination occurs. */
+export interface Groups { get(id: string): { n: number; keys: Map<string, number> } | undefined }
+type VariantFields = Pick<Product, 'itemGroupId' | 'size' | 'color' | 'gender' | 'archived'>;
+export const variantKey = (p: Pick<Product, 'size' | 'color' | 'gender'>) => [p.size, p.color, p.gender].map((x) => x.trim().toLowerCase()).join('|');
+export function groupsOf(products: VariantFields[]): Groups {
+  const m = new Map<string, { n: number; keys: Map<string, number> }>();
+  for (const p of products) { const g = p.itemGroupId.trim(); if (p.archived || !g) continue;
+    const e = m.get(g) || { n: 0, keys: new Map() }; e.n++; const k = variantKey(p); e.keys.set(k, (e.keys.get(k) || 0) + 1); m.set(g, e); }
+  return m;
+}
 
 const isUrl = (s: string) => { try { const u = new URL(s); return u.protocol === 'http:' || u.protocol === 'https:'; } catch { return false; } };
 export const priceOk = (s: string) => /^\d+(\.\d{1,2})?$/.test(s.trim()) && Number(s) > 0;
 
 /** Every issue of one product. `skuCounts` holds how often each SKU appears among the catalog's active products. */
-export function checkProduct(p: Pick<Product, 'sku' | 'title' | 'description' | 'price' | 'currency' | 'availability' | 'condition' | 'link' | 'imageUrl' | 'brand' | 'gtin' | 'mpn' | 'attributes'>,
-  catalogCurrency: string, skuCounts?: Map<string, number>): Issue[] {
+export type Checkable = Pick<Product, 'sku' | 'title' | 'description' | 'price' | 'currency' | 'availability' | 'condition' | 'link' | 'imageUrl' | 'brand' | 'gtin' | 'mpn' | 'attributes'
+  | 'itemGroupId' | 'size' | 'color' | 'gender' | 'inventory'>;
+export function checkProduct(p: Checkable, catalogCurrency: string, skuCounts?: Map<string, number>, groups?: Groups): Issue[] {
   const out: Issue[] = [];
   const add = (code: IssueCode, field: Issue['field'], blocking: boolean) => out.push({ code, field, blocking, text: ISSUE_TEXT[code] });
   const sku = p.sku.trim();
@@ -44,6 +60,14 @@ export function checkProduct(p: Pick<Product, 'sku' | 'title' | 'description' | 
   if (!p.brand.trim() && !p.gtin.trim() && !p.mpn.trim()) add('brand_missing', 'brand', true);
   else if (!p.gtin.trim() && !p.mpn.trim()) add('identifier_missing', 'gtin', false);
   if (!p.attributes.some((a) => a.key.toLowerCase().replace(/[\s_]/g, '') === 'partnumber' && a.value.trim())) add('part_number_missing', 'attributes', false);
+  if (p.gender && !(GENDERS as string[]).includes(p.gender)) add('gender_invalid', 'gender', true);
+  if (p.inventory !== null && !(Number.isInteger(p.inventory) && p.inventory >= 0)) add('inventory_invalid', 'inventory', true);
+  else if (p.inventory === 0 && p.availability === 'in stock') add('inventory_zero_in_stock', 'inventory', false);
+  const g = p.itemGroupId.trim() ? groups?.get(p.itemGroupId.trim()) : undefined;
+  if (g && g.n > 1) {
+    if (!p.size.trim() && !p.color.trim() && !p.gender) add('variant_attrs_missing', 'itemGroupId', false);
+    else if ((g.keys.get(variantKey(p)) || 0) > 1) add('variant_duplicate', 'itemGroupId', false);
+  }
   return out;
 }
 
@@ -58,8 +82,8 @@ export const skuCountsOf = (products: Pick<Product, 'sku' | 'archived'>[]) => {
 export interface Checked { product: Product; issues: Issue[]; quality: Quality }
 /** Check a catalog's products together (duplicates need the whole catalog). Archived products are not checked. */
 export function checkCatalog(products: Product[], currency: string): Checked[] {
-  const counts = skuCountsOf(products);
-  return products.map((p) => { const issues = p.archived ? [] : checkProduct(p, currency, counts); return { product: p, issues, quality: qualityOf(issues) }; });
+  const counts = skuCountsOf(products); const groups = groupsOf(products);
+  return products.map((p) => { const issues = p.archived ? [] : checkProduct(p, currency, counts, groups); return { product: p, issues, quality: qualityOf(issues) }; });
 }
 
 export interface Readiness { total: number; valid: number; warning: number; invalid: number; score: number; ready: number;

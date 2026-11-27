@@ -6,20 +6,28 @@ import { Dialog } from '../shell/Shell';
 import { useNet } from '../coex/common';
 import { checkProduct, qualityOf, skuCountsOf } from './quality';
 import { CommerceError, useCommerce } from './store';
-import { AVAILABILITY, CONDITIONS, SOURCE_LABEL, type Attribute, type Catalog, type Product } from './types';
-import { ago, IssueList, PublishBadge, QualityBadge, ReviewBadge } from './ui';
+import { groupsOf } from './quality';
+import { ERROR_BY_TYPE, IMPACT_LABEL } from './diagnostics';
+import { AVAILABILITY, CONDITIONS, GENDERS, SOURCE_LABEL, type Attribute, type Catalog, type Gender, type Product } from './types';
+import { ago, IssueList, PublishBadge, QualityBadge, ReviewBadge, variantLabel } from './ui';
 
-type Form = Pick<Product, 'sku' | 'title' | 'description' | 'price' | 'currency' | 'availability' | 'condition' | 'link' | 'imageUrl' | 'brand' | 'gtin' | 'mpn' | 'category'> & { attributes: Attribute[] };
+type Form = Pick<Product, 'sku' | 'title' | 'description' | 'price' | 'currency' | 'availability' | 'condition' | 'link' | 'imageUrl' | 'brand' | 'gtin' | 'mpn' | 'category'
+  | 'itemGroupId' | 'size' | 'color' | 'gender'> & { attributes: Attribute[]; stock: string };
+const toInventory = (s: string) => (s.trim() === '' ? null : /^\d+$/.test(s.trim()) ? Number(s.trim()) : NaN);
 
 export function ProductEditor({ catalog, product, readOnly, onClose, onSaved }: { catalog: Catalog; product: Product | null; readOnly: boolean; onClose: () => void; onSaved: (t: string) => void }) {
   const { networkId } = useNet(); const cm = useCommerce(networkId);
   const [f, setF] = useState<Form>(() => product ? { sku: product.sku, title: product.title, description: product.description, price: product.price, currency: product.currency, availability: product.availability,
-    condition: product.condition, link: product.link, imageUrl: product.imageUrl, brand: product.brand, gtin: product.gtin, mpn: product.mpn, category: product.category, attributes: product.attributes.map((a) => ({ ...a })) }
+    condition: product.condition, link: product.link, imageUrl: product.imageUrl, brand: product.brand, gtin: product.gtin, mpn: product.mpn, category: product.category, attributes: product.attributes.map((a) => ({ ...a })),
+    itemGroupId: product.itemGroupId, size: product.size, color: product.color, gender: product.gender, stock: product.inventory === null ? '' : String(product.inventory) }
     : { sku: '', title: '', description: '', price: '', currency: catalog.currency, availability: 'in stock', condition: 'new', link: '', imageUrl: '', brand: '', gtin: '', mpn: '', category: '',
-      attributes: [{ key: 'part_number', value: '' }, { key: 'fitment', value: '' }] });
+      attributes: [{ key: 'part_number', value: '' }, { key: 'fitment', value: '' }], itemGroupId: '', size: '', color: '', gender: '', stock: '' });
   const [busy, setBusy] = useState<string | null>(null); const [error, setError] = useState<string | null>(null);
   const others = cm.db.products.filter((p) => p.catalogId === catalog.id && p.id !== product?.id);
-  const issues = useMemo(() => { const counts = skuCountsOf([...others, { sku: f.sku, archived: false }]); return checkProduct(f, catalog.currency, counts); }, [f, others, catalog.currency]);
+  const draft = useMemo(() => ({ ...f, inventory: toInventory(f.stock) }), [f]);
+  const issues = useMemo(() => { const me = { ...draft, archived: false };
+    return checkProduct(draft, catalog.currency, skuCountsOf([...others, me]), groupsOf([...others, me])); }, [draft, others, catalog.currency]);
+  const siblings = f.itemGroupId.trim() ? others.filter((p) => !p.archived && p.itemGroupId === f.itemGroupId.trim()) : [];
   const quality = qualityOf(issues);
   const bad = new Set(issues.filter((i) => i.blocking).map((i) => i.field));
   const field = (k: keyof Form, label: string, opts: { type?: string; hint?: string; disabled?: boolean; area?: boolean; wide?: boolean; inputMode?: 'decimal' } = {}) =>
@@ -29,7 +37,8 @@ export function ProductEditor({ catalog, product, readOnly, onClose, onSaved }: 
       {opts.hint && <span className="hint">{opts.hint}</span>}</div>;
   const save = async (e: React.FormEvent) => {
     e.preventDefault(); if (readOnly) return; setBusy('save'); setError(null);
-    try { const p = await cm.saveProduct(catalog.id, { ...f, attributes: f.attributes.filter((a) => a.key.trim() && a.value.trim()) }, product?.id);
+    const { stock: _stock, ...rest } = f;
+    try { const p = await cm.saveProduct(catalog.id, { ...rest, itemGroupId: f.itemGroupId.trim(), inventory: draft.inventory, attributes: f.attributes.filter((a) => a.key.trim() && a.value.trim()) }, product?.id);
       onSaved(product ? (p.publish === 'out_of_sync' ? `${p.sku} saved. Sync to send the change to Meta.` : `${p.sku} saved.`) : `${p.sku} added (${quality === 'invalid' ? 'needs fixing before publishing' : 'ready to publish'}).`); }
     catch (err) { setError(err instanceof CommerceError ? err.message : 'Could not save. Try again.'); setBusy(null); }
   };
@@ -52,6 +61,17 @@ export function ProductEditor({ catalog, product, readOnly, onClose, onSaved }: 
           {field('link', 'Product link', { type: 'url', wide: true })}
           {field('imageUrl', 'Image URL', { type: 'url', wide: true, hint: 'A public HTTPS address. Meta downloads the image when you publish.' })}
         </div>
+        <fieldset className="attrs"><legend>Variant and stock <span className="muted">(Meta fields)</span></legend>
+          <div className="grid-2">
+            {field('itemGroupId', 'Item group id', { hint: siblings.length ? `Grouped with ${siblings.map((p) => variantLabel(p) || p.sku).join(', ')}.` : 'Same id on every size or colour of one product.' })}
+            <div className="field"><label htmlFor="pf-stock">Inventory</label><input id="pf-stock" inputMode="numeric" value={f.stock} readOnly={readOnly} onChange={(e) => setF({ ...f, stock: e.target.value })}
+              aria-invalid={bad.has('inventory') || undefined} placeholder="Not tracked" /><span className="hint">quantity_to_sell_on_facebook. Fast-moving stock is better updated with “Update stock”.</span></div>
+            {field('size', 'Size')}
+            {field('color', 'Color')}
+            <div className="field"><label htmlFor="pf-gender">Gender</label><Select id="pf-gender" disabled={readOnly} value={f.gender} onChange={(v) => setF({ ...f, gender: v as Gender | '' })}
+              options={[{ value: '', label: 'Not set' }, ...GENDERS.map((g) => ({ value: g, label: g }))]} placeholder="Not set" /></div>
+          </div>
+        </fieldset>
         <fieldset className="attrs"><legend>Custom attributes <span className="muted">(part number, vehicle fitment…)</span></legend>
           {f.attributes.map((a, i) => <div className="attr-row" key={i}>
             <input aria-label="Attribute name" value={a.key} readOnly={readOnly} placeholder="name" onChange={(e) => { const n = [...f.attributes]; n[i] = { ...a, key: e.target.value }; setF({ ...f, attributes: n }); }} />
@@ -65,7 +85,11 @@ export function ProductEditor({ catalog, product, readOnly, onClose, onSaved }: 
         <div className="side-card"><p className="h3 row-between">Quality <QualityBadge q={quality} /></p><IssueList issues={issues} /></div>
         {product && <div className="side-card"><p className="h3">On Meta</p>
           <dl className="kv kv-sm"><dt>Publishing</dt><dd><PublishBadge s={product.publish} /></dd><dt>Review</dt><dd><ReviewBadge r={product.review} /></dd>
-            {product.reviewReason && <><dt>Reason</dt><dd>{product.reviewReason}</dd></>}<dt>Source</dt><dd>{SOURCE_LABEL[product.source]}</dd><dt>Updated</dt><dd>{ago(product.updatedAt)}</dd></dl>
+            {product.reviewReason && <><dt>Reason</dt><dd>{product.reviewReason}</dd></>}<dt>Source</dt><dd>{SOURCE_LABEL[product.source]}</dd>
+            <dt>Feed</dt><dd>{cm.db.feeds.find((x) => x.id === product.feedId)?.name || <span className="muted">None</span>}</dd><dt>Updated</dt><dd>{ago(product.updatedAt)}</dd></dl>
+          {product.firstPublishedAt && product.publish !== 'deleted' && product.metaErrors.length > 0 && <div className="meta-errs"><p className="sub">Meta diagnostics (last sync)</p>
+            <ul className="issues">{product.metaErrors.map((e) => <li key={e.type} className={e.priority === 'high' ? 'issue-bad' : 'issue-warn'}><Icon name="alert" size={14} /><span><b>{ERROR_BY_TYPE.get(e.type)?.title || e.type}</b>. {e.message}</span>
+              <span className="issue-kind">{IMPACT_LABEL[e.impact]}</span></li>)}</ul></div>}
           {product.error && <div className={`alert ${product.error.transient ? 'alert-warning' : 'alert-danger'}`}><strong>{product.error.transient ? 'Temporary error' : 'Meta refused it'}</strong>
             <span>{product.error.message} <span className="mono">({product.error.code})</span></span>
             {!readOnly && (product.error.transient ? <button type="button" className="btn btn-secondary btn-sm" disabled={!!busy} onClick={() => act('retry', async () => (await cm.retryProduct(product.id)) ? `${product.sku} published.` : `${product.sku} failed again.`)}><Icon name="refresh" />Retry</button>

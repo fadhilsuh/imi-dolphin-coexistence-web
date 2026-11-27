@@ -1,11 +1,14 @@
-// CSV import (FR-CAT-03): parse, guess the column mapping, turn rows into product drafts. The real service parses in the background
-// with a streaming parser (NFR Performance); the concept parses in the browser.
+// CSV import (FR-CAT-03) and product feeds: parse CSV / TSV / RSS XML / ATOM XML, guess the column mapping (Meta's feed field names
+// map on their own), turn rows into product drafts. The real service parses in the background with a streaming parser (NFR
+// Performance); the concept parses in the browser.
+import type { FeedFormat, Gender } from './types';
 
 export function parseCsv(text: string): string[][] {
   const rows: string[][] = []; let row: string[] = []; let cell = ''; let q = false;
   const s = text.replace(/^﻿/, '');
   const first = s.split(/\r?\n/, 1)[0] || '';
-  const sep = (first.match(/;/g) || []).length > (first.match(/,/g) || []).length ? ';' : ','; // Excel in id-ID saves with ;
+  const count = (c: string) => first.split(c).length - 1;
+  const sep = count('\t') > Math.max(count(','), count(';')) ? '\t' : count(';') > count(',') ? ';' : ','; // TSV; Excel in id-ID saves with ;
   for (let i = 0; i < s.length; i++) {
     const ch = s[i];
     if (q) {
@@ -27,8 +30,10 @@ export const TARGETS = [
   { key: 'price', label: 'Price', required: true }, { key: 'currency', label: 'Currency', required: false }, { key: 'availability', label: 'Availability', required: true },
   { key: 'condition', label: 'Condition', required: true }, { key: 'link', label: 'Product link', required: true }, { key: 'imageUrl', label: 'Image URL', required: true },
   { key: 'brand', label: 'Brand', required: true }, { key: 'gtin', label: 'GTIN', required: false }, { key: 'mpn', label: 'MPN', required: false },
-  { key: 'category', label: 'Category', required: false }, { key: 'attr:part_number', label: 'Attribute: part number', required: false },
-  { key: 'attr:fitment', label: 'Attribute: vehicle fitment', required: false },
+  { key: 'category', label: 'Category', required: false }, { key: 'itemGroupId', label: 'Item group id (variants)', required: false },
+  { key: 'size', label: 'Size', required: false }, { key: 'color', label: 'Color', required: false }, { key: 'gender', label: 'Gender', required: false },
+  { key: 'inventory', label: 'Inventory (quantity_to_sell_on_facebook)', required: false },
+  { key: 'attr:part_number', label: 'Attribute: part number', required: false }, { key: 'attr:fitment', label: 'Attribute: vehicle fitment', required: false },
 ] as const;
 export type Target = (typeof TARGETS)[number]['key'] | '';
 
@@ -38,27 +43,65 @@ const ALIASES: Record<string, Target> = {
   link: 'link', url: 'link', product_url: 'link', image_link: 'imageUrl', image: 'imageUrl', image_url: 'imageUrl', gambar: 'imageUrl', brand: 'brand', merek: 'brand',
   gtin: 'gtin', ean: 'gtin', mpn: 'mpn', category: 'category', kategori: 'category', part_number: 'attr:part_number', partno: 'attr:part_number', part_no: 'attr:part_number',
   fitment: 'attr:fitment', vehicle_fitment: 'attr:fitment', compatible_with: 'attr:fitment',
+  product_type: 'category', item_group_id: 'itemGroupId', group_id: 'itemGroupId', size: 'size', ukuran: 'size', color: 'color', colour: 'color', warna: 'color', gender: 'gender',
+  quantity_to_sell_on_facebook: 'inventory', inventory: 'inventory', quantity: 'inventory', qty: 'inventory', stock_quantity: 'inventory', jumlah_stok: 'inventory',
 };
+/** Columns Meta accepts in a feed but this concept does not keep: imported without a warning. */
+const META_EXTRA = new Set(['sale_price', 'sale_price_effective_date', 'google_product_category', 'fb_product_category', 'additional_image_link', 'shipping', 'shipping_weight', 'custom_label_0', 'custom_label_1', 'material', 'pattern', 'age_group', 'status', 'visibility', 'rich_text_description', 'video']);
+export const isKnownColumn = (h: string) => { const k = h.trim().toLowerCase().replace(/[\s-]+/g, '_'); return !!ALIASES[k] || META_EXTRA.has(k); };
 export const guessMapping = (header: string[]): Target[] => {
   const used = new Set<Target>();
   return header.map((h) => { const t = ALIASES[h.trim().toLowerCase().replace(/[\s-]+/g, '_')] || ''; if (!t || used.has(t)) return ''; used.add(t); return t; });
 };
 
 export interface Draft { sku: string; title: string; description: string; price: string; currency: string; availability: string; condition: string; link: string;
-  imageUrl: string; brand: string; gtin: string; mpn: string; category: string; attributes: { key: string; value: string }[] }
+  imageUrl: string; brand: string; gtin: string; mpn: string; category: string; attributes: { key: string; value: string }[];
+  itemGroupId: string; size: string; color: string; gender: Gender | ''; inventory: number | null }
 
-/** One row → a product draft. A "Rp 1.250.000" style price is normalised to 1250000. */
-export function rowToDraft(row: string[], mapping: Target[], currency: string): Draft {
-  const d: Draft = { sku: '', title: '', description: '', price: '', currency, availability: '', condition: 'new', link: '', imageUrl: '', brand: '', gtin: '', mpn: '', category: '', attributes: [] };
+/** Only the fields a row actually carries (its mapped columns), for update uploads and supplementary feeds. */
+export function rowToPatch(row: string[], mapping: Target[]): Partial<Draft> {
+  const d: Partial<Draft> = {};
   mapping.forEach((t, i) => {
-    const v = (row[i] ?? '').trim(); if (!t) return;
-    if (t.startsWith('attr:')) { if (v) d.attributes.push({ key: t.slice(5), value: v }); return; }
-    if (t === 'price') { d.price = normPrice(v); return; }
-    if (t === 'currency') { d.currency = v.toUpperCase() || currency; return; }
-    if (t === 'availability' || t === 'condition') { d[t] = v.toLowerCase().replace(/_/g, ' '); return; }
-    (d as unknown as Record<string, string>)[t] = v;
+    const raw = (row[i] ?? '').trim(); if (!t) return;
+    if (t.startsWith('attr:')) { if (raw) (d.attributes ||= []).push({ key: t.slice(5), value: raw }); return; }
+    if (t === 'price') {
+      // "Rp 1.250.000", "245000 IDR", "7.43 USD". Anything else (e.g. "1.2jt") stays as written, so the quality check blocks it
+      // instead of guessing an amount.
+      const m = raw.match(/^(?:(Rp\.?|[A-Za-z]{3})\s*)?([\d.,]+)(?:\s*([A-Za-z]{3}))?$/);
+      if (!m) { d.price = raw; return; }
+      d.price = normPrice(m[2]); const cur = m[3] || (m[1] && !/^rp/i.test(m[1]) ? m[1] : ''); if (cur) d.currency = cur.toUpperCase(); return;
+    }
+    if (t === 'currency') { if (raw) d.currency = raw.toUpperCase(); return; }
+    if (t === 'availability' || t === 'condition') { d[t] = raw.toLowerCase().replace(/_/g, ' '); return; }
+    if (t === 'gender') { d.gender = raw.toLowerCase() as Gender | ''; return; }
+    if (t === 'inventory') { d.inventory = raw === '' ? null : /^\d+$/.test(raw) ? Number(raw) : NaN; return; }
+    (d as Record<string, unknown>)[t] = raw;
   });
   return d;
+}
+
+export const emptyDraft = (currency: string): Draft => ({ sku: '', title: '', description: '', price: '', currency, availability: '', condition: 'new', link: '', imageUrl: '', brand: '', gtin: '',
+  mpn: '', category: '', attributes: [], itemGroupId: '', size: '', color: '', gender: '', inventory: null });
+
+/** One row → a product draft. A "Rp 1.250.000" style price is normalised to 1250000; "7.43 USD" (Meta feed style) sets the currency. */
+export const rowToDraft = (row: string[], mapping: Target[], currency: string): Draft => ({ ...emptyDraft(currency), ...rowToPatch(row, mapping) });
+
+/** A feed file → header + rows, whatever the format. RSS and ATOM items carry Meta fields as (g:)elements. */
+export function parseFeed(text: string, format: FeedFormat): string[][] {
+  if (format !== 'rss_xml' && format !== 'atom_xml') return parseCsv(text);
+  const doc = new DOMParser().parseFromString(text, 'application/xml');
+  if (doc.getElementsByTagName('parsererror').length) throw new Error('The XML is not well formed.');
+  const items = [...doc.getElementsByTagName(format === 'rss_xml' ? 'item' : 'entry')];
+  const header: string[] = []; const recs = items.map((it) => {
+    const r: Record<string, string> = {};
+    for (const el of [...it.children].sort((a, b) => Number(b.prefix === 'g') - Number(a.prefix === 'g'))) { // g:id wins over ATOM's own id
+      const name = el.localName === 'summary' || el.localName === 'content' ? 'description' : el.localName;
+      const v = el.localName === 'link' && el.getAttribute('href') ? el.getAttribute('href')! : (el.textContent || '').trim();
+      if (!(name in r)) { r[name] = v; if (!header.includes(name)) header.push(name); }
+    }
+    return r;
+  });
+  return [header, ...recs.map((r) => header.map((h) => r[h] ?? ''))];
 }
 
 export function normPrice(v: string): string {

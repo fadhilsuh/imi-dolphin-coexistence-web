@@ -1,8 +1,12 @@
 // Demo data for the commerce concept: an automotive parts tenant (BRD §10: parts are standard products with custom attributes such as
 // part number and fitment). Times are relative to "now" so the messaging windows always show a mix of open and closed.
-import type { Catalog, CheckoutSession, CommerceDb, Conversation, Product, ProductMessage, StatusEvent } from './types';
+import { metaItemErrors } from './diagnostics';
+import { nextRun } from './feeds';
+import type { BatchSession, Catalog, CheckoutSession, CommerceDb, Conversation, FeedUpload, Product, ProductFeed, ProductMessage, StatusEvent } from './types';
 
 const H = 3600_000, D = 24 * H;
+/** Bump when the data shape changes: a browser holding an older version starts from this seed again. */
+export const SEED_VERSION = 2;
 
 export function seed(now = Date.now()): CommerceDb {
   const at = (ms: number) => new Date(now - ms).toISOString();
@@ -15,7 +19,7 @@ export function seed(now = Date.now()): CommerceDb {
     id: `${catalogId}_p${i}`, catalogId, description: `${p.title}. Genuine-spec part with 6 months warranty, checked before shipping from our Jakarta warehouse.`,
     currency: 'IDR', availability: 'in stock', condition: 'new', link: `https://shop.prima.example/p/${p.sku.toLowerCase()}`, imageUrl: `https://cdn.prima.example/img/${p.sku.toLowerCase()}.jpg`,
     brand: 'Aisin', gtin: '', mpn: p.sku, attributes: [{ key: 'part_number', value: p.sku }, { key: 'fitment', value: 'Toyota Avanza 2019+' }], archived: false, source,
-    publish: 'published', review: 'approved', reviewReason: null, error: null, firstPublishedAt: at(20 * D), updatedAt: at((i + 1) * 7 * H), ...p,
+    itemGroupId: '', size: '', color: '', gender: '', inventory: 8 + ((i * 37) % 90), feedId: catalogId === 'cat_parts' ? 'feed_parts' : null, metaErrors: [], publish: 'published', review: 'approved', reviewReason: null, error: null, firstPublishedAt: at(20 * D), updatedAt: at((i + 1) * 7 * H), ...p,
   });
   const parts: P[] = [
     { sku: 'BRK-SHOE-AV-R', title: 'Rear brake shoe set Avanza / Xenia', price: '245000', category: 'Brakes', brand: 'Aisin' },
@@ -36,6 +40,14 @@ export function seed(now = Date.now()): CommerceDb {
       publish: 'not_published', review: null, firstPublishedAt: null },
     { sku: 'SPK-PLG-IR-4', title: 'Iridium spark plug (set of 4)', price: '360000', category: 'Ignition', brand: 'NGK', publish: 'not_published', review: null, firstPublishedAt: null },
     { sku: 'TIRE-185-65R15', title: 'Tyre 185/65 R15', price: '780000', category: 'Tyres', brand: 'Bridgestone', archived: true, publish: 'delete_pending' },
+    // Variants: one item group, one row per size (Meta: each row is a unique size/colour variant, grouped by item_group_id).
+    { sku: 'WPR-BLD-14', title: 'Frameless wiper blade', price: '95000', category: 'Accessories', brand: 'Bosch', itemGroupId: 'WPR-BLD', size: '14 in', inventory: 42, attributes: [{ key: 'part_number', value: 'AP14U' }, { key: 'fitment', value: 'Universal hook' }] },
+    { sku: 'WPR-BLD-16', title: 'Frameless wiper blade', price: '105000', category: 'Accessories', brand: 'Bosch', itemGroupId: 'WPR-BLD', size: '16 in', inventory: 3, attributes: [{ key: 'part_number', value: 'AP16U' }, { key: 'fitment', value: 'Universal hook' }] },
+    { sku: 'WPR-BLD-18', title: 'Frameless wiper blade', price: '115000', category: 'Accessories', brand: 'Bosch', itemGroupId: 'WPR-BLD', size: '18 in', inventory: 0, availability: 'out of stock', attributes: [{ key: 'part_number', value: 'AP18U' }, { key: 'fitment', value: 'Universal hook' }] },
+    { sku: 'WPR-BLD-22', title: 'Frameless wiper blade', price: '125000', category: 'Accessories', brand: 'Bosch', itemGroupId: 'WPR-BLD', size: '22 in', inventory: 0, attributes: [{ key: 'part_number', value: 'AP22U' }, { key: 'fitment', value: 'Universal hook' }],
+      imageUrl: 'https://cdn.prima.example/img/wpr-bld-22-thumb.jpg' },
+    { sku: 'BRK-FLD-DOT4', title: 'BRAKE FLUID DOT 4, 500 ML', price: '75000', category: 'Oils & fluids', brand: 'Prestone', inventory: null, link: 'https://shop.prima.example/old/brake-fluid',
+      attributes: [{ key: 'part_number', value: 'AS401' }, { key: 'fitment', value: 'All vehicles, DOT 4' }] },
   ];
   const acc: P[] = [
     { sku: 'ACC-DASHCAM-2K', title: 'Dash camera 2K with GPS', price: '1250000', category: 'Accessories', brand: 'Xiaomi', attributes: [{ key: 'part_number', value: 'MJ-2K-GPS' }] },
@@ -43,8 +55,58 @@ export function seed(now = Date.now()): CommerceDb {
     { sku: 'ACC-FLOOR-AV', title: 'Rubber floor mat set Avanza', price: '325000', category: 'Accessories', brand: 'Prima', attributes: [{ key: 'part_number', value: 'FM-AV19' }, { key: 'fitment', value: 'Toyota Avanza 2019+' }] },
     { sku: 'ACC-PERFUME-01', title: 'Car perfume, ocean breeze', price: '59000', category: 'Accessories', brand: 'Carall', attributes: [{ key: 'part_number', value: 'CR-OB-01' }] },
     { sku: 'ACC-USB-C-PD', title: 'Dual USB-C car charger 45 W', price: '189000', category: 'Accessories', brand: 'Anker', attributes: [{ key: 'part_number', value: 'A2741' }] },
+    // The Meta Catalog overview's own example: one T-shirt in three sizes, grouped by item_group_id 0475.
+    ...(['S', 'M', 'L'] as const).map((size, k): P => ({ sku: `0475-${size}`, title: 'Prima Racing T-shirt', price: '149000', category: 'Merchandise', brand: 'Prima', itemGroupId: '0475', size, color: 'Black', gender: 'unisex',
+      inventory: [35, 125, 12][k], attributes: [{ key: 'part_number', value: `TS-0475-${size}` }], description: 'Cotton combed 30s T-shirt with the Prima Racing logo. Regular fit, screen printed, made in Bandung.' })),
+    { sku: '0883', title: 'Prima Racing shorts', price: '189000', category: 'Merchandise', brand: 'Prima', gender: 'unisex', inventory: 3, itemGroupId: '0883', attributes: [{ key: 'part_number', value: 'SH-0883' }],
+      description: 'Quick-dry sports shorts with side pockets and an elastic waist. One size fits most.' },
+    { sku: 'ACC-COVER-S', title: 'Car body cover', price: '249000', category: 'Accessories', brand: 'Prima', itemGroupId: 'ACC-COVER', size: 'S (city car)', color: 'Silver', inventory: 14, attributes: [{ key: 'part_number', value: 'BC-S' }] },
+    { sku: 'ACC-COVER-M2', title: 'Car body cover', price: '279000', category: 'Accessories', brand: 'Prima', itemGroupId: 'ACC-COVER', inventory: 9, attributes: [{ key: 'part_number', value: 'BC-M' }],
+      publish: 'not_published', review: null, firstPublishedAt: null },
   ];
   const products = [...parts.map((p, i) => base('cat_parts', 'file', i, p)), ...acc.map((p, i) => base('cat_acc', 'catalog_api', i, p))];
+  for (const p of products) if (p.firstPublishedAt && p.publish !== 'failed') p.metaErrors = metaItemErrors(p);
+
+  // Product feeds of the parts catalog: the website's full feed (replace daily, update hourly) and the warehouse stock file
+  // (supplementary: only quantity and availability). Their URLs return `content` in the concept.
+  const feedRows = products.filter((p) => p.feedId === 'feed_parts' && !p.archived);
+  const csvCell = (v: string) => /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+  const partsCsv = [['id', 'item_group_id', 'title', 'description', 'availability', 'condition', 'price', 'link', 'image_link', 'brand', 'mpn', 'size', 'quantity_to_sell_on_facebook', 'product_type', 'part_number', 'fitment', 'promo_badge'],
+    ...feedRows.map((p) => [p.sku, p.itemGroupId, p.title, p.description, p.availability, p.condition, /^[\d.]+$/.test(p.price) ? `${p.price} IDR` : p.price, p.link, p.imageUrl, p.brand, p.mpn, p.size, p.inventory === null ? '' : String(p.inventory),
+      p.category, p.attributes.find((a) => a.key === 'part_number')?.value || '', p.attributes.find((a) => a.key === 'fitment')?.value || '', ''])]
+    .map((r) => r.map(csvCell).join(',')).join('\n');
+  const stockTsv = [['id', 'quantity_to_sell_on_facebook', 'availability'], ['BRK-SHOE-AV-R', '18', 'in stock'], ['OIL-SYN-5W30-4L', '64', 'in stock'], ['WPR-BLD-16', '3', 'in stock'],
+    ['WPR-BLD-18', '0', 'out of stock'], ['BRK-PAD-XX-F', '12', 'in stock']].map((r) => r.join('\t')).join('\n');
+  const hourly = (minute: number) => ({ interval: 'hourly' as const, hour: 0, day: 1, minute });
+  const daily = { interval: 'daily' as const, hour: 2, day: 1, minute: 0 };
+  const feeds: ProductFeed[] = [
+    { id: 'feed_parts', catalogId: 'cat_parts', name: 'Website product feed', kind: 'primary', format: 'csv', url: 'https://shop.prima.example/feeds/meta-parts.csv', replace: daily, update: hourly(15), autoPublish: true,
+      content: partsCsv, createdAt: at(20 * D), nextReplaceAt: new Date(nextRun(daily, now)).toISOString(), nextUpdateAt: new Date(nextRun(hourly(15), now)).toISOString() },
+    { id: 'feed_stock', catalogId: 'cat_parts', name: 'Warehouse stock', kind: 'supplementary', format: 'tsv', url: 'https://erp.prima.example/export/stock.tsv', replace: null, update: hourly(45), autoPublish: true,
+      content: stockTsv, createdAt: at(12 * D), nextReplaceAt: null, nextUpdateAt: new Date(nextRun(hourly(45), now)).toISOString() },
+  ];
+  const up = (id: string, feedId: string, t: number, mode: FeedUpload['mode'], trigger: FeedUpload['trigger'], n: Partial<FeedUpload>): FeedUpload => ({ id, feedId, catalogId: 'cat_parts', at: at(t), mode, trigger,
+    fileName: feeds.find((f) => f.id === feedId)!.url, rows: 0, created: 0, updated: 0, deleted: 0, skipped: 0, published: 0, errors: [], by: trigger === 'schedule' ? 'Schedule' : 'Demo Admin', ...n });
+  const uploads: FeedUpload[] = [
+    up('up_6', 'feed_stock', 40 * 60_000, 'update', 'schedule', { rows: 5, updated: 2, skipped: 1, published: 2,
+      errors: [{ code: 'SUPPLEMENTARY_UNKNOWN_ID', severity: 'error', message: 'Supplementary rows for ids no primary feed has were skipped.', count: 1, samples: ['BRK-PAD-XX-F'] }] }),
+    up('up_5', 'feed_parts', 1.7 * H, 'update', 'schedule', { rows: feedRows.length, updated: 1, published: 0,
+      errors: [{ code: 'UNKNOWN_COLUMN', severity: 'warning', message: 'Columns that are not Meta fields were ignored.', count: 1, samples: ['promo_badge'] },
+        { code: 'QUALITY_BLOCKED', severity: 'warning', message: 'Ingested items with blocking quality issues: they are not published until fixed.', count: 1, samples: ['BAT-NS60'] }] }),
+    up('up_4', 'feed_parts', 5 * H, 'update', 'manual', { rows: feedRows.length, updated: 2, published: 1,
+      errors: [{ code: 'UNKNOWN_COLUMN', severity: 'warning', message: 'Columns that are not Meta fields were ignored.', count: 1, samples: ['promo_badge'] }] }),
+    up('up_3', 'feed_parts', 1 * D + 3 * H, 'replace', 'schedule', { rows: feedRows.length, updated: 4, deleted: 1, published: 4,
+      errors: [{ code: 'UNKNOWN_COLUMN', severity: 'warning', message: 'Columns that are not Meta fields were ignored.', count: 1, samples: ['promo_badge'] },
+        { code: 'QUALITY_BLOCKED', severity: 'warning', message: 'Ingested items with blocking quality issues: they are not published until fixed.', count: 3, samples: ['FUEL-PMP-IN', 'CV-JNT-XN', 'ALT-RB-AV'] }] }),
+    up('up_2', 'feed_stock', 1.4 * H, 'update', 'schedule', { rows: 5, updated: 0, skipped: 1,
+      errors: [{ code: 'SUPPLEMENTARY_UNKNOWN_ID', severity: 'error', message: 'Supplementary rows for ids no primary feed has were skipped.', count: 1, samples: ['BRK-PAD-XX-F'] }] }),
+    up('up_1', 'feed_parts', 2 * D + 3 * H, 'replace', 'schedule', { rows: feedRows.length + 1, updated: 2, deleted: 0, skipped: 1, published: 2,
+      errors: [{ code: 'DUPLICATE_ID_IN_FILE', severity: 'error', message: 'Ids that appear more than once: only the first row was used.', count: 1, samples: ['OIL-SYN-5W30-4L'] }] }),
+  ].sort((a, b) => b.at.localeCompare(a.at));
+  const batches: BatchSession[] = [
+    { id: 'bt_2', catalogId: 'cat_parts', at: at(25 * 60_000), handle: 'AWr7f1k2q9zx', fields: ['quantity_to_sell_on_facebook', 'availability'], requests: 3, ok: 2, errors: [{ retailerId: 'TIRE-185-65R15', message: 'Item not found in the Meta catalog.' }], by: 'Wulan' },
+    { id: 'bt_1', catalogId: 'cat_acc', at: at(6 * H), handle: 'AWr0c88m3d1p', fields: ['quantity_to_sell_on_facebook', 'availability'], requests: 4, ok: 4, errors: [], by: 'Demo Admin' },
+  ];
 
   const conversations: Conversation[] = [
     { id: 'cv_budi', channel: 'whatsapp', contact: 'Budi Santoso', handle: '+62 812-3456-7781', lastInboundAt: at(12 * 60_000), ageMs: 12 * 60_000, lastText: 'Ada kampas rem belakang untuk Avanza 2020?', outcome: 'ok' },
@@ -97,7 +159,7 @@ export function seed(now = Date.now()): CommerceDb {
   ];
 
   return {
-    version: 1, catalogs, products, conversations, messages, sessions,
+    version: SEED_VERSION, catalogs, products, conversations, messages, sessions, feeds, uploads, batches,
     connection: { status: 'connected', business: { id: '1029384756', name: 'PT Prima Otomotif' }, tokenExpiresAt: new Date(now + 9 * D).toISOString(), connectedAt: at(21 * D),
       connectedBy: 'Demo Admin', webhook: 'ok', mbeEligible: false,
       assets: { whatsapp: { id: '1182736450', name: 'Prima Otomotif', handle: '+62 21 5000 1234', catalogId: 'cat_parts' },
@@ -114,6 +176,9 @@ export function seed(now = Date.now()): CommerceDb {
       { id: 'r3', when: { kind: 'default' }, partnerId: 'pt_paynow' },
     ],
     syncRuns: [
+      { id: 'sr_7', catalogId: 'cat_parts', at: at(25 * 60_000), kind: 'batch', ok: 2, failed: 1, retried: 0, detail: 'Stock update: 2 sent to Meta with items_batch · 1 not found on Meta', by: 'Wulan' },
+      { id: 'sr_6', catalogId: 'cat_parts', at: at(40 * 60_000), kind: 'feed', ok: 2, failed: 1, retried: 0, detail: 'Warehouse stock (update, scheduled): 0 added · 2 updated · 0 deleted · 2 sent to Meta · 1 errors', by: 'Schedule' },
+      { id: 'sr_5', catalogId: 'cat_parts', at: at(1 * D + 3 * H), kind: 'feed', ok: 5, failed: 0, retried: 0, detail: 'Website product feed (replace, scheduled): 0 added · 4 updated · 1 deleted · 4 sent to Meta', by: 'Schedule' },
       { id: 'sr_4', catalogId: 'cat_parts', at: at(5 * H), kind: 'publish', ok: 1, failed: 1, retried: 0, detail: '1 published · 1 failed (image could not be downloaded)', by: 'Demo Admin' },
       { id: 'sr_3', catalogId: 'cat_acc', at: at(26 * H), kind: 'pull', ok: 5, failed: 0, retried: 0, detail: '5 products pulled from Meta catalog “Prima Accessories Shop”', by: 'Demo Admin' },
       { id: 'sr_2', catalogId: 'cat_parts', at: at(4 * D), kind: 'sync', ok: 3, failed: 0, retried: 1, detail: '3 updates synced · 1 retried after a rate limit', by: 'Wulan' },

@@ -2,7 +2,7 @@
 // product thumbnails (tenant image URLs are not fetched in the concept) and money.
 import { Icon, type IconName } from '../components/icons';
 import type { Issue } from './quality';
-import type { Channel, CheckoutStatus, DeliveryStatus, MetaReview, PublishState, Quality } from './types';
+import type { Channel, CheckoutStatus, DeliveryStatus, MetaReview, Product, PublishState, Quality } from './types';
 import { CHANNEL_LABEL, CHECKOUT_LABEL, DELIVERY_LABEL, PUBLISH_LABEL, QUALITY_LABEL } from './types';
 
 export const money = (n: number | string, currency = 'IDR') => {
@@ -57,4 +57,18 @@ export function Score({ value, size = 64 }: { value: number; size?: number }) {
 export const Stack = ({ parts }: { parts: { n: number; c: string; label: string }[] }) => {
   const total = parts.reduce((a, p) => a + p.n, 0) || 1;
   return <span className="stackbar" role="img" aria-label={parts.map((p) => `${p.label} ${p.n}`).join(', ')}>{parts.filter((p) => p.n).map((p) => <span key={p.label} style={{ width: `${(p.n / total) * 100}%`, background: p.c }} />)}</span>;
+};
+
+/** "16 in · Black · unisex": what tells one variant of an item group from the others. */
+export const variantLabel = (p: Pick<Product, 'size' | 'color' | 'gender'>) => [p.size, p.color, p.gender].filter(Boolean).join(' · ');
+
+/** quantity_to_sell_on_facebook as a table cell: low stock in amber, none in red, not tracked in grey. */
+export const StockCell = ({ n }: { n: number | null }) => n === null ? <span className="muted">Not tracked</span>
+  : <span className={`stock${n === 0 ? ' stock-out' : n <= 5 ? ' stock-low' : ''}`}>{n.toLocaleString('id-ID')}</span>;
+
+/** "in 35 min" / "in 3 h" for a time still to come. */
+export const until = (iso: string | null, t = Date.now()) => {
+  if (!iso) return 'Not scheduled'; const s = (Date.parse(iso) - t) / 1000;
+  if (s < 60) return 'Due now'; if (s < 3600) return `in ${Math.round(s / 60)} min`; if (s < 86400) return `in ${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`;
+  return `in ${Math.floor(s / 86400)} days`;
 };

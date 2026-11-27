@@ -26,7 +26,7 @@ export function ImportWizard({ catalog, onClose, onDone }: { catalog: Catalog; o
     setError(null);
     const ext = f.name.toLowerCase().split('.').pop();
     if (ext === 'xlsx') return setError('XLSX import arrives with the server-side parser. For now, save the sheet as CSV (UTF-8).');
-    if (ext !== 'csv') return setError('Choose a .csv or .xlsx file.');
+    if (ext !== 'csv' && ext !== 'tsv') return setError('Choose a .csv, .tsv or .xlsx file.');
     if (f.size > MAX) return setError('The file is larger than 50 MB. Split it into smaller files.');
     const text = 'text' in f && typeof f.text === 'string' ? f.text : await (f as File).text();
     if (text.includes('�')) return setError('The file is not UTF-8 encoded. In Excel choose “CSV UTF-8” when saving.');
@@ -56,12 +56,12 @@ export function ImportWizard({ catalog, onClose, onDone }: { catalog: Catalog; o
       <div className={`drop${drag ? ' is-drag' : ''}`} onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
         onDrop={(e) => { e.preventDefault(); setDrag(false); const f = e.dataTransfer.files[0]; if (f) accept(f); }}>
         <span className="empty-icon"><Icon name="upload" size={20} /></span>
-        <strong>Drag a CSV or XLSX file here</strong><span className="muted">Up to 50 MB · UTF-8 · first row is the header</span>
+        <strong>Drag a CSV, TSV or XLSX file here</strong><span className="muted">Up to 50 MB · UTF-8 · first row is the header</span>
         <div className="row"><button type="button" className="btn btn-secondary" onClick={() => input.current?.click()}>Browse files</button>
           <button type="button" className="btn btn-secondary" onClick={() => accept({ name: 'prima-parts-sample.csv', text: SAMPLE_CSV, size: SAMPLE_CSV.length })}><Icon name="flask" />Use the sample file</button></div>
-        <input ref={input} type="file" accept=".csv,.xlsx,text/csv" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) accept(f); e.target.value = ''; }} />
+        <input ref={input} type="file" accept=".csv,.tsv,.xlsx,text/csv,text/tab-separated-values" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) accept(f); e.target.value = ''; }} />
       </div>
-      <p className="hint row"><button type="button" className="btn-link" onClick={() => download('3dolphins-catalog-template.csv', toCsv([['id', 'title', 'description', 'price', 'availability', 'condition', 'link', 'image_link', 'brand', 'gtin', 'mpn', 'category', 'part_number', 'fitment']]))}><Icon name="download" size={12} /> Download the template</button>
+      <p className="hint row"><button type="button" className="btn-link" onClick={() => download('3dolphins-catalog-template.csv', toCsv([['id', 'title', 'description', 'price', 'availability', 'condition', 'link', 'image_link', 'brand', 'gtin', 'mpn', 'category', 'item_group_id', 'size', 'color', 'gender', 'quantity_to_sell_on_facebook', 'part_number', 'fitment']]))}><Icon name="download" size={12} /> Download the template</button>
         Rows with an SKU that already exists update that product; new SKUs are added.</p>
       {error && <p className="field-error" role="alert">{error}</p>}
       <div className="row-end"><button className="btn btn-secondary" onClick={onClose}>Cancel</button></div>

@@ -249,3 +249,39 @@ button.fig-btn:hover { background: var(--bg-subtle); }
 
 /* Grid columns may shrink below their widest table; tables scroll inside .table-wrap instead of widening the page. */
 .dash-grid > *, .two-col > *, .send-grid > *, .editor > * { min-width: 0; }
+
+/* Meta catalog model: variants, stock, product feeds, diagnostics */
+.variant-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+.variant-line .mini-chip { font-size: 12px; line-height: 18px; }
+.stock { font-variant-numeric: tabular-nums; } .stock-low { color: var(--text-warning); font-weight: 600; } .stock-out { color: var(--text-danger); font-weight: 600; }
+.stock-input { width: 96px; text-align: right; font-variant-numeric: tabular-nums; }
+.stock-table { max-height: 340px; overflow: auto; } .stock-table td { vertical-align: middle; }
+.stock-all { gap: 8px; } .stock-all label { font-weight: 500; }
+.meta-errs { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--border-subtle); padding-top: 8px; }
+
+.feed-list { list-style: none; margin: 0; padding: 0; }
+.feed-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; padding: 16px 20px; border-top: 1px solid var(--border-subtle); align-items: start; }
+.feed-card:first-child { border-top: 0; }
+.feed-icon { width: 36px; height: 36px; border-radius: var(--radius-md); background: var(--bg-subtle); display: grid; place-items: center; color: var(--icon-default); }
+.feed-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; } .feed-main > p { margin: 0; }
+.feed-url { overflow-wrap: anywhere; }
+.feed-sched { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 4px 12px; margin: 6px 0 0; font-size: 14px; }
+.feed-sched dt { color: var(--text-muted); } .feed-sched dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.feed-actions { display: flex; align-items: center; gap: 6px; }
+.detail-row > td { background: var(--bg-subtle); }
+.upload-detail { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; padding: 4px 0; }
+.sched-row { gap: 8px; flex-wrap: wrap; } .sched-row > * { min-width: 120px; }
+
+.diag-figs { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: 12px; }
+.diag-list { padding-top: 4px; padding-bottom: 4px; }
+.diag-row { align-items: flex-start; } .diag-row .fig-label { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.diag-row .sub.row { gap: 6px; flex-wrap: wrap; }
+.diag-fix { display: inline-flex; gap: 6px; align-items: baseline; } .diag-fix .icon { color: var(--text-success); flex: none; }
+.ref-panel > summary { cursor: pointer; list-style-position: inside; }
+.ref-panel[open] > summary { margin-bottom: 12px; }
+@media (max-width: 1280px) { .diag-figs { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 767px) {
+  .feed-card { grid-template-columns: auto minmax(0, 1fr); } .feed-actions { grid-column: 2; }
+  .feed-sched { grid-template-columns: 1fr; } .feed-sched dt { margin-top: 4px; }
+  .diag-figs { grid-template-columns: 1fr; }
+}

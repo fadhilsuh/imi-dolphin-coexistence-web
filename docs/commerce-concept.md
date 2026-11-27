@@ -26,8 +26,10 @@ dashboards says who reported it (3Dolphins, Meta or the partner).
 |---|---|---|
 | Overview (Conversion Operations) | `commerce` | FR-OPS-01 to -06, -08: readiness, publishing, delivery by channel, integration health, funnel (Phase 2), exception queue with retry, token alert |
 | Catalogs + New catalog | `commerce/catalogs` | FR-CAT-01 to -06: the four sources (manual, CSV/XLSX, Meta Business Extension, Catalog API), one primary source per catalog |
-| Catalog | `commerce/catalogs/:id` | FR-PROD-01 to -03, FR-QUAL-01 to -03, FR-PUB-01, -02, FR-SYNC-01, -02: readiness score, issue report, products with search/filters, bulk edit, publish, sync, retry, sync log |
-| Product editor | `?edit=:id` | FR-PROD-01: SKU (locked after first publish), Meta fields, custom attributes (part number, fitment), live quality check, Meta state and error |
+| Catalog | `commerce/catalogs/:id` | FR-PROD-01 to -03, FR-QUAL-01 to -03, FR-PUB-01, -02, FR-SYNC-01, -02: readiness score, issue report, products with search/filters, variants by item group, stock, bulk edit, **Update stock** (items_batch), publish, sync, retry, sync log |
+| Feeds tab | `?tab=feeds` | Meta Catalog overview, data sources: primary and supplementary feeds (CSV, TSV, RSS XML, ATOM XML, Google Sheets), replace and update schedules, fetch now, manual file upload, upload sessions with errors/warnings and an error report CSV |
+| Diagnostics tab | `?tab=diagnostics` | Meta Catalog overview, diagnostics: item errors (Product Item API), publish failures, feed upload and batch errors with counters, filters by priority / impact / source, "Show items", and the list of all error types (Catalog All Errors) |
+| Product editor | `?edit=:id` | FR-PROD-01: SKU (locked after first publish), Meta fields, variant fields (item_group_id, size, color, gender), inventory, custom attributes (part number, fitment), live quality check, Meta state, error and item diagnostics |
 | Import wizard | `?import=1` | FR-CAT-03: drag-and-drop, file checks (type, 50 MB, UTF-8, header), column mapping, preview with quality, result and error report CSV |
 | Send products | `commerce/send` | FR-MSG-01 to -04, -06: conversation picker with window countdown, channel-aware message types, eligible-only product picker, preview, pre-send checks |
 | Product messages | `commerce/messages` | FR-MSG-05, FR-OPS-02: history, delivery status trail from Meta webhooks, retry for temporary errors |
@@ -41,6 +43,18 @@ Roles: admins manage catalogs, publishing and the connection; managers can view 
 - **Quality** (`src/commerce/quality.ts`): blocking = Meta-mandatory (id/SKU, title, description, valid price, catalog currency,
   availability, condition, link, image URL, brand or GTIN/MPN, unique SKU). Warnings: short description, no GTIN/MPN, non-HTTPS image,
   no part number, out of stock, IDR decimals. Score = Valid 100 %, Warning 80 %, Invalid 0 %, over active products.
+- **Variants and stock** (`quality.ts`): rows with the same `item_group_id` are one product; a variant with no size, color or gender
+  and two variants with the same size/color/gender warn. `inventory` = `quantity_to_sell_on_facebook`: not a whole number blocks,
+  0 while "in stock" warns. **Update stock** sends inventory and availability with one items_batch request without a full sync
+  (0 → out of stock, above 0 → back in stock); products not on Meta are updated in 3Dolphins only.
+- **Feeds** (`feeds.ts`): a replace deletes items the feed owns that are missing from the file; an update changes only the rows in
+  it, and only the columns the file has. A product id belongs to one feed: rows for an id another feed owns are skipped and reported.
+  Supplementary feeds only change existing items. Unknown columns are ignored with a warning; a file without an id column is fatal.
+  Prices like `7.43 USD` set the currency; prices that cannot be read (e.g. `1.2jt`) stay as written so the quality check blocks them.
+  With "Publish changes" on, Valid/Warning items that changed go to Meta after each upload: 3Dolphins stays the quality gate.
+  Schedules run in the browser while the console is open.
+- **Diagnostics** (`diagnostics.ts`): Meta item errors are read at publish and sync, so a fix shows after the next sync. Feed
+  problems come from each feed's latest upload only.
 - **Messaging** (`src/commerce/rules.ts`): 24-hour window from the last inbound message; WhatsApp single (1) / multi-product (2–30) /
   catalog message; Messenger and Instagram product template (1–10); catalog must be linked to the sending account; token valid;
   products published and approved. A failed check blocks sending for every role and the service checks again on send.
@@ -68,7 +82,8 @@ Roles: admins manage catalogs, publishing and the connection; managers can view 
 
 - Service side: `/api/console/networks/:networkId/commerce/*` endpoints mirroring `src/commerce/store.ts` (each action there is one
   endpoint), Postgres tables for catalogs, products, sync runs, product messages, checkout sessions, partner events, audit.
-- Meta: Facebook Login for Business with token encryption and expiry handling, `items_batch` for publish/sync/delete, catalog read APIs,
+- Meta: Facebook Login for Business with token encryption and expiry handling, `items_batch` for publish/sync/delete and stock,
+  `product_feeds` + `uploads` (or 3Dolphins-side feed fetching as in the concept), item `errors` and catalog `diagnostics` reads, catalog read APIs,
   review-status read (to validate), WhatsApp interactive product messages, Messenger/Instagram product templates, webhook signature
   verification and idempotent processing (NFR Integration, Reliability).
 - Background jobs for large imports (50 MB, streaming parser) and for sync, with backoff for rate limits (pg-boss is already in the service).
@@ -80,13 +95,15 @@ Roles: admins manage catalogs, publishing and the connection; managers can view 
 ```
 src/commerce/
   types.ts        data shapes (mirror the future API)
-  quality.ts      quality checks, readiness score, issue report
+  quality.ts      quality checks (incl. variants, inventory), readiness score, issue report
+  feeds.ts        feed ingest (replace / update / supplementary, one feed per id), schedules
+  diagnostics.ts  Meta error types, simulated item errors, catalog diagnostics with counters
   rules.ts        messaging window, item limits, pre-send checks, partner selection
-  csv.ts          CSV parse, column mapping, price normalisation, sample file
+  csv.ts          CSV / TSV / RSS / ATOM parse, column mapping (Meta field names), price normalisation, sample file
   seed.ts         demo tenant (automotive parts)
   store.ts        simulated service + Meta + partner (one function per endpoint)
   ui.tsx          badges, channel marks, source tags, score ring
-  Overview.tsx  Catalogs.tsx  CatalogView.tsx  ProductEditor.tsx  ImportWizard.tsx
+  Overview.tsx  Catalogs.tsx  CatalogView.tsx  ProductEditor.tsx  ImportWizard.tsx  FeedsPanel.tsx  DiagnosticsPanel.tsx
   Send.tsx  Messages.tsx  Checkout.tsx  Connection.tsx
   commerce.css    styles (Sonar tokens only)
   commerce.test.ts  rules, quality, CSV and partner selection tests
