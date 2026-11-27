@@ -40,7 +40,7 @@ export function Conversations() {
   return (
     <section className="page">
       <header className="page-header">
-        <div><h1 className="h1">Conversations</h1><p className="muted">Customer numbers are masked. Open a conversation with a reason to read it.</p></div>
+        <div><h1 className="h1">Conversations</h1><p className="muted">Customer numbers are masked. Every conversation you open is recorded in the Access log.</p></div>
       </header>
       {q.get('figure') && <p className="chip"><Icon name="chart" />From dashboard: {q.get('figure')} · {q.get('from')} to {q.get('to')} <button className="btn btn-secondary btn-sm" onClick={() => setQ(new URLSearchParams())}>Clear filters</button></p>}
       {!q.toString() && rows.length > 0 && <div className="kpis kpis-4">
@@ -83,10 +83,24 @@ export function Conversations() {
   );
 }
 
-/** C05: a reason and a note of at least 10 characters (AC-SUP-29); the access is recorded and visible to the network. */
+/**
+ * C05: a reason and a note of at least 10 characters (AC-SUP-29); the access is recorded and visible to the network.
+ * When the network's "Message content" setting is "Open without a reason", the first request (no reason) already opens the
+ * conversation and the dialog never shows; otherwise the service answers reason_required and the form appears.
+ */
 export function AccessDialog({ networkId, network, conversationId, onClose, onOpened }: { networkId: string; network: string; conversationId: string; onClose: () => void; onOpened: () => void }) {
   const cfg = useLoad<{ accessReasons: string[] }>('/api/console/config');
   const [reason, setReason] = useState(''); const [note, setNote] = useState(''); const [error, setError] = useState<string | null>(null);
+  const [asking, setAsking] = useState(true); const tried = useRef(false);
+  useEffect(() => {
+    if (tried.current) return; tried.current = true; // once, also under StrictMode: a second request would record a second opening
+    api('POST', `/api/console/networks/${networkId}/conversations/${conversationId}/access`, {}).then(onOpened, (err) => {
+      const e = err as ApiError;
+      if (e.code !== 'reason_required') setError(e.code === 'content_off' ? `Message content is not available for ${network}.` : e.message);
+      setAsking(false);
+    });
+  }, [networkId, conversationId, network, onOpened]);
+  if (asking) return null;
   const open = async (e: React.FormEvent) => {
     e.preventDefault(); setError(null);
     if (!reason) return setError('Choose a reason');
@@ -125,7 +139,7 @@ export function ConversationView() {
   useTitle(`Customer …${data?.conversation.customerLast4 || ''} · 3Dolphins`);
   useEffect(() => { if (!data) return; setEnded(false); const ms = new Date(data.access.endsAt).getTime() - Date.now(); const t = setTimeout(() => setEnded(true), Math.max(0, ms)); return () => clearTimeout(t); }, [data]);
   useEffect(() => { threadEnd.current?.scrollIntoView({ block: 'end' }); }, [data?.items.length, shop.messages.length]);
-  if (failed && !data) return <section className="stack"><p>Open this conversation with a reason first.</p><button className="btn btn-primary" onClick={() => setReopen(true)}>Open again</button>
+  if (failed && !data) return <section className="stack"><p>Open this conversation to read it.</p><button className="btn btn-primary" onClick={() => setReopen(true)}>Open again</button>
     {reopen && <AccessDialog networkId={networkId} network={network.name} conversationId={conversationId} onClose={() => setReopen(false)} onOpened={() => { setReopen(false); reload(); }} />}</section>;
   if (!data) return <Loading />;
   const c = data.conversation;
@@ -140,7 +154,7 @@ export function ConversationView() {
     } catch (err) {
       const e = err as ApiError;
       if (e.code === 'takeover_needed') setTakeover(true);
-      else if (e.code === 'no_access') { setEnded(true); setError(`Your access ended at ${clock(data.access.endsAt)}. Open the conversation again with a reason to send your reply. Your text is kept.`); }
+      else if (e.code === 'no_access') { setEnded(true); setError(`Your access ended at ${clock(data.access.endsAt)}. Open the conversation again to send your reply. Your text is kept.`); }
       else if (e.code === 'meta_refused') setError(`Not sent. WhatsApp refused this message: ${e.body.reason || 'unknown reason'}.`);
       else setError('Not sent. Try again.'); // MSG-103
       key.current = e.code === 'takeover_needed' ? key.current : crypto.randomUUID();
@@ -182,7 +196,7 @@ export function ConversationView() {
 
       <div className="chat-body">
         <section className="chat-main" aria-label="Messages">
-          {ended ? <div className="chat-ended"><Icon name="lock" size={20} /><p><strong>Your access ended at {clock(data.access.endsAt)}.</strong> To read it again, open it with a reason.</p>
+          {ended ? <div className="chat-ended"><Icon name="lock" size={20} /><p><strong>Your access ended at {clock(data.access.endsAt)}.</strong> Open it again to keep reading.</p>
             <button className="btn btn-primary" onClick={() => setReopen(true)}>Open again</button></div>
             : <ol className="chat-thread">{rows}<li ref={threadEnd} aria-hidden="true" className="thread-end" /></ol>}
           <footer className="chat-foot">

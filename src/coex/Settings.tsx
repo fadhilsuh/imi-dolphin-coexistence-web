@@ -8,6 +8,12 @@ import { Icon, type IconName } from '../components/icons';
 import { Select } from '../components/Select';
 import { CopyLink } from '../components/CopyLink';
 
+/** What each "Message content" choice means for admins and managers. Every opening is recorded in the Access log either way. */
+const CONTENT_HELP: Record<string, string> = {
+  with_reason: 'Admins and managers choose a reason and write a note before reading a conversation. Each opening is recorded in the Access log.',
+  without_reason: 'Admins and managers open a conversation with one press, without a reason or note. Each opening is still recorded in the Access log.',
+  never: 'Admins and managers will not be able to open any conversation. Events to the sending system continue.',
+};
 interface S { name: string; sendingSystem: string | null; support: string; language: string; holdMinutes: number; sendRule: boolean; takeovers: boolean; unansweredHours: number; contentAccess: string; consoleReplies: boolean; canEdit: boolean }
 type Editable = Omit<S, 'name' | 'sendingSystem' | 'support' | 'canEdit'>;
 
@@ -93,8 +99,9 @@ export function Settings() {
               <NumberField id="un" value={draft.unansweredHours} min={1} max={72} unit="hours" disabled={ro} onChange={(v) => set('unansweredHours', v)} /></Row>
           </Section>
           <Section id="s-pr" icon="shield" title="Privacy">
-            <Row id="ca" label="Message content" help={draft.contentAccess === 'never' ? 'Admins and managers will not be able to open any conversation. Events to the sending system continue.' : undefined}>
-              <Select id="ca" disabled={ro} value={draft.contentAccess} onChange={(v) => set('contentAccess', v)} options={[{ value: 'with_reason', label: 'Open with a reason' }, { value: 'never', label: 'Never' }]} /></Row>
+            <Row id="ca" label="Message content" help={CONTENT_HELP[draft.contentAccess]}>
+              <Select id="ca" disabled={ro} value={draft.contentAccess} onChange={(v) => set('contentAccess', v)}
+                options={[{ value: 'with_reason', label: 'Open with a reason' }, { value: 'without_reason', label: 'Open without a reason' }, { value: 'never', label: 'Never' }]} /></Row>
           </Section>
           {role === 'admin' && <People networkId={networkId} network={network.name} toast={toast} />}
           {role === 'admin' && <History networkId={networkId} />}
