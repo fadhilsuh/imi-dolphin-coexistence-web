@@ -5,6 +5,7 @@ import { api, ApiError } from '../api/client';
 import { Dialog } from '../shell/Shell';
 import { clock, durationText, timeText } from '../lib/time';
 import { LoadError, Loading, useLoad, useNet, useTitle, useToast } from './common';
+import { useLive } from './live';
 import { StatCard } from '../components/ui/stat-card-clean';
 import { Icon } from '../components/icons';
 import { Select } from '../components/Select';
@@ -22,6 +23,7 @@ export function Conversations() {
   useTitle(`${network.name} · Conversations · 3Dolphins`);
   const [q, setQ] = useSearchParams(); const nav = useNavigate();
   const { data, failed, reload } = useLoad<{ rows: ConvRow[] }>(`/api/console/networks/${networkId}/conversations?${q.toString()}`);
+  useLive(networkId, () => { reload(); }); // new messages and holds show without a page reload
   const [release, setRelease] = useState<ConvRow | null>(null); const [opening, setOpening] = useState<ConvRow | null>(null);
   const { toast, node } = useToast();
   const set = (k: string, v: string) => { const n = new URLSearchParams(q); if (v) n.set(k, v); else n.delete(k); setQ(n); };
@@ -110,6 +112,7 @@ export function ConversationView() {
   const { networkId, network } = useNet(); const { conversationId = '' } = useParams();
   const { data, failed, reload, setData } = useLoad<Thread>(`/api/console/networks/${networkId}/conversations/${conversationId}/thread`);
   const [ended, setEnded] = useState(false); const [reopen, setReopen] = useState(false);
+  useLive(networkId, (id) => { if (!ended && (id === null || id === conversationId)) reload(); }); // a new message appears in the open thread
   const [text, setText] = useState(''); const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null); const [takeover, setTakeover] = useState(false);
   const key = useRef(crypto.randomUUID()); const threadEnd = useRef<HTMLLIElement>(null);
   useTitle(`Customer …${data?.conversation.customerLast4 || ''} · 3Dolphins`);

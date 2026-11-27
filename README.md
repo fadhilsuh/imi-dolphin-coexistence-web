@@ -122,6 +122,7 @@ All calls go through `api()` in `src/api/client.ts` with `credentials: 'same-ori
 - `/api/console/auth/*`: sign-in, code, resend code, sign-out, forgot password, invitation and reset links
 - `/api/console/me`, `/api/console/config`
 - `/api/console/networks/:networkId/...`: `board`, `members`, `conversations`, `dashboard`, `follow-up`, `access-log`, `settings`, `people`, `history` (plus `board.csv` and `access-log.csv` exports)
+- `/api/console/networks/:networkId/live`: Server-Sent Events, opened with `EventSource` by `useLive` (`src/coex/live.ts`). It sends `change` with a conversation ID (never content) when a message, reply or hold changes, and `ping` every 20 s. The conversation list and the open thread reload on it, so new messages show without a page reload. If the stream does not get through (for example a proxy that buffers it), the page polls every 15 s instead
 - `/api/coex/links/:token` and `/api/coex/links/:token/consent`: the owner's pages
 - `/api/complete`: finishes Meta's Embedded Signup
 
