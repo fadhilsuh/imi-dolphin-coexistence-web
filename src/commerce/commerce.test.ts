@@ -20,6 +20,14 @@ describe('quality (FR-QUAL-01, -02)', () => {
     expect(qualityOf(http)).toBe('warning');
     expect(http.map((i) => i.code)).toEqual(expect.arrayContaining(['image_not_https', 'identifier_missing']));
   });
+  it('only what Meta Shops need blocks: description, brand, identifiers and variant fields are optional', () => {
+    const bare = checkProduct({ ...good, description: '', brand: '', gtin: '', mpn: '', itemGroupId: '', size: '', color: '', gender: '', inventory: null }, 'IDR');
+    expect(qualityOf(bare)).toBe('warning');
+    expect(bare.map((i) => i.code)).toEqual(expect.arrayContaining(['description_missing', 'brand_missing']));
+    for (const k of ['sku', 'title', 'price', 'link', 'imageUrl'] as const)
+      expect(qualityOf(checkProduct({ ...good, [k]: '' }, 'IDR')), k).toBe('invalid');
+    expect(qualityOf(checkProduct({ ...good, availability: '', condition: '' }, 'IDR'))).toBe('invalid');
+  });
   it('flags bad price, wrong currency and unknown availability', () => {
     const codes = checkProduct({ ...good, price: '1.2jt', currency: 'USD', availability: 'ready' }, 'IDR').map((i) => i.code);
     expect(codes).toEqual(expect.arrayContaining(['price_invalid', 'currency_mismatch', 'availability_invalid']));

@@ -26,10 +26,10 @@ export const toCsv = (rows: (string | number)[][]) => rows.map((r) => r.map((c) 
 
 /** Product fields a column can feed. `attr:*` become custom attributes (part number, fitment). */
 export const TARGETS = [
-  { key: 'sku', label: 'SKU (id)', required: true }, { key: 'title', label: 'Title', required: true }, { key: 'description', label: 'Description', required: true },
+  { key: 'sku', label: 'SKU (id)', required: true }, { key: 'title', label: 'Title', required: true }, { key: 'description', label: 'Description', required: false },
   { key: 'price', label: 'Price', required: true }, { key: 'currency', label: 'Currency', required: false }, { key: 'availability', label: 'Availability', required: true },
   { key: 'condition', label: 'Condition', required: true }, { key: 'link', label: 'Product link', required: true }, { key: 'imageUrl', label: 'Image URL', required: true },
-  { key: 'brand', label: 'Brand', required: true }, { key: 'gtin', label: 'GTIN', required: false }, { key: 'mpn', label: 'MPN', required: false },
+  { key: 'brand', label: 'Brand', required: false }, { key: 'gtin', label: 'GTIN', required: false }, { key: 'mpn', label: 'MPN', required: false },
   { key: 'category', label: 'Category', required: false }, { key: 'itemGroupId', label: 'Item group id (variants)', required: false },
   { key: 'size', label: 'Size', required: false }, { key: 'color', label: 'Color', required: false }, { key: 'gender', label: 'Gender', required: false },
   { key: 'inventory', label: 'Inventory (quantity_to_sell_on_facebook)', required: false },

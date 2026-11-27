@@ -49,19 +49,19 @@ export function ProductEditor({ catalog, product, readOnly, onClose, onSaved }: 
       <div className="editor-fields">
         <div className="grid-2">
           {field('sku', 'SKU (Meta retailer id)', { disabled: locked, hint: locked ? 'Locked: it cannot change after the first publish.' : 'Unique in this catalog.' })}
-          {field('category', 'Category', { hint: 'Used by checkout partner rules.' })}
+          {field('category', 'Category (optional)', { hint: 'Used by checkout partner rules.' })}
           {field('title', 'Title', { wide: true })}
-          {field('description', 'Description', { area: true, wide: true })}
+          {field('description', 'Description (optional)', { area: true, wide: true })}
           {field('price', `Price (${catalog.currency})`, { inputMode: 'decimal' })}
           <div className="field"><label htmlFor="pf-av">Availability</label><Select id="pf-av" disabled={readOnly} value={f.availability} onChange={(v) => setF({ ...f, availability: v })} options={AVAILABILITY.map((a) => ({ value: a, label: a }))} placeholder="Choose" /></div>
           <div className="field"><label htmlFor="pf-co">Condition</label><Select id="pf-co" disabled={readOnly} value={f.condition} onChange={(v) => setF({ ...f, condition: v })} options={CONDITIONS.map((a) => ({ value: a, label: a }))} placeholder="Choose" /></div>
-          {field('brand', 'Brand')}
+          {field('brand', 'Brand (optional)')}
           {field('gtin', 'GTIN (optional)')}
           {field('mpn', 'MPN (optional)')}
           {field('link', 'Product link', { type: 'url', wide: true })}
           {field('imageUrl', 'Image URL', { type: 'url', wide: true, hint: 'A public HTTPS address. Meta downloads the image when you publish.' })}
         </div>
-        <fieldset className="attrs"><legend>Variant and stock <span className="muted">(Meta fields)</span></legend>
+        <fieldset className="attrs"><legend>Variant and stock <span className="muted">(optional)</span></legend>
           <div className="grid-2">
             {field('itemGroupId', 'Item group id', { hint: siblings.length ? `Grouped with ${siblings.map((p) => variantLabel(p) || p.sku).join(', ')}.` : 'Same id on every size or colour of one product.' })}
             <div className="field"><label htmlFor="pf-stock">Inventory</label><input id="pf-stock" inputMode="numeric" value={f.stock} readOnly={readOnly} onChange={(e) => setF({ ...f, stock: e.target.value })}
@@ -72,7 +72,7 @@ export function ProductEditor({ catalog, product, readOnly, onClose, onSaved }: 
               options={[{ value: '', label: 'Not set' }, ...GENDERS.map((g) => ({ value: g, label: g }))]} placeholder="Not set" /></div>
           </div>
         </fieldset>
-        <fieldset className="attrs"><legend>Custom attributes <span className="muted">(part number, vehicle fitment…)</span></legend>
+        <fieldset className="attrs"><legend>Custom attributes <span className="muted">(optional: part number, vehicle fitment…)</span></legend>
           {f.attributes.map((a, i) => <div className="attr-row" key={i}>
             <input aria-label="Attribute name" value={a.key} readOnly={readOnly} placeholder="name" onChange={(e) => { const n = [...f.attributes]; n[i] = { ...a, key: e.target.value }; setF({ ...f, attributes: n }); }} />
             <input aria-label="Attribute value" value={a.value} readOnly={readOnly} placeholder="value" onChange={(e) => { const n = [...f.attributes]; n[i] = { ...a, value: e.target.value }; setF({ ...f, attributes: n }); }} />

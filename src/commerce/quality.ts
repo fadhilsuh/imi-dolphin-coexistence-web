@@ -1,5 +1,7 @@
 // Catalog quality (FR-QUAL-01 to -03). Blocking issues are limited to what Meta requires for a catalog item (rule 7.2); everything
-// else is a warning. Interpretation for the concept: a product with warnings only is still publishable (open point C-1 in the
+// else is a warning. Meta's catalog field reference marks no feed field as required; Shops (WhatsApp, Facebook, Instagram) need
+// title, link, image_link, price, availability and condition, plus the id that matches the item. Description and brand are
+// "Recommended" (Advantage+ catalog ads need a description and one of brand, GTIN or MPN), GTIN and MPN "Additional": they warn. Interpretation for the concept: a product with warnings only is still publishable (open point C-1 in the
 // concept doc), so "ready to publish" = Valid or Warning.
 import { AVAILABILITY, CONDITIONS, GENDERS, type Product, type Quality } from './types';
 
@@ -13,10 +15,10 @@ export interface Issue { code: IssueCode; field: keyof Product | 'attributes'; b
 
 export const ISSUE_TEXT: Record<IssueCode, string> = {
   sku_missing: 'SKU is missing', sku_duplicate: 'SKU is used by another product in this catalog', title_missing: 'Title is missing',
-  title_too_long: 'Title is longer than 200 characters', description_missing: 'Description is missing', price_invalid: 'Price is not a valid amount',
+  title_too_long: 'Title is longer than 200 characters', description_missing: 'No description: Meta recommends one (Advantage+ catalog ads need it)', price_invalid: 'Price is not a valid amount',
   currency_mismatch: "Currency does not match the catalog's currency", availability_invalid: 'Availability is not a value Meta accepts',
   condition_invalid: 'Condition is not new, refurbished or used', link_invalid: 'Product link is not a valid web address',
-  image_missing: 'Image URL is missing', image_invalid: 'Image URL is not a valid web address', brand_missing: 'Brand, GTIN or MPN is missing',
+  image_missing: 'Image URL is missing', image_invalid: 'Image URL is not a valid web address', brand_missing: 'No brand, GTIN or MPN: Advantage+ catalog ads need one of them',
   description_short: 'Description is shorter than 30 characters', identifier_missing: 'No GTIN or MPN: Meta matches products better with one',
   image_not_https: 'Image URL is not HTTPS', part_number_missing: 'No part number attribute', out_of_stock: 'Out of stock: customers cannot order it',
   idr_decimals: 'IDR prices normally have no decimals',
@@ -48,7 +50,7 @@ export function checkProduct(p: Checkable, catalogCurrency: string, skuCounts?: 
   const sku = p.sku.trim();
   if (!sku) add('sku_missing', 'sku', true); else if ((skuCounts?.get(sku.toLowerCase()) || 0) > 1) add('sku_duplicate', 'sku', true);
   if (!p.title.trim()) add('title_missing', 'title', true); else if (p.title.length > 200) add('title_too_long', 'title', true);
-  if (!p.description.trim()) add('description_missing', 'description', true); else if (p.description.trim().length < 30) add('description_short', 'description', false);
+  if (!p.description.trim()) add('description_missing', 'description', false); else if (p.description.trim().length < 30) add('description_short', 'description', false);
   if (!priceOk(p.price)) add('price_invalid', 'price', true); else if (p.currency === 'IDR' && p.price.includes('.')) add('idr_decimals', 'price', false);
   if (p.currency !== catalogCurrency) add('currency_mismatch', 'currency', true);
   if (!(AVAILABILITY as string[]).includes(p.availability)) add('availability_invalid', 'availability', true);
@@ -57,7 +59,7 @@ export function checkProduct(p: Checkable, catalogCurrency: string, skuCounts?: 
   if (!isUrl(p.link)) add('link_invalid', 'link', true);
   if (!p.imageUrl.trim()) add('image_missing', 'imageUrl', true); else if (!isUrl(p.imageUrl)) add('image_invalid', 'imageUrl', true);
   else if (!p.imageUrl.startsWith('https:')) add('image_not_https', 'imageUrl', false);
-  if (!p.brand.trim() && !p.gtin.trim() && !p.mpn.trim()) add('brand_missing', 'brand', true);
+  if (!p.brand.trim() && !p.gtin.trim() && !p.mpn.trim()) add('brand_missing', 'brand', false);
   else if (!p.gtin.trim() && !p.mpn.trim()) add('identifier_missing', 'gtin', false);
   if (!p.attributes.some((a) => a.key.toLowerCase().replace(/[\s_]/g, '') === 'partnumber' && a.value.trim())) add('part_number_missing', 'attributes', false);
   if (p.gender && !(GENDERS as string[]).includes(p.gender)) add('gender_invalid', 'gender', true);

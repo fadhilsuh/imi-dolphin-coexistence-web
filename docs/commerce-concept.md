@@ -40,9 +40,10 @@ Roles: admins manage catalogs, publishing and the connection; managers can view 
 
 ## Rules implemented (BRD §7)
 
-- **Quality** (`src/commerce/quality.ts`): blocking = Meta-mandatory (id/SKU, title, description, valid price, catalog currency,
-  availability, condition, link, image URL, brand or GTIN/MPN, unique SKU). Warnings: short description, no GTIN/MPN, non-HTTPS image,
-  no part number, out of stock, IDR decimals. Score = Valid 100 %, Warning 80 %, Invalid 0 %, over active products.
+- **Quality** (`src/commerce/quality.ts`): blocking = what Meta Shops need (id/SKU, title, valid price, catalog currency,
+  availability, condition, link, image URL, unique SKU). Warnings: no or short description and no brand/GTIN/MPN (Meta: Recommended,
+  needed only for Advantage+ catalog ads), no GTIN/MPN, non-HTTPS image, no part number, out of stock, IDR decimals. The editor and
+  import mark every other field optional. Score = Valid 100 %, Warning 80 %, Invalid 0 %, over active products.
 - **Variants and stock** (`quality.ts`): rows with the same `item_group_id` are one product; a variant with no size, color or gender
   and two variants with the same size/color/gender warn. `inventory` = `quantity_to_sell_on_facebook`: not a whole number blocks,
   0 while "in stock" warns. **Update stock** sends inventory and availability with one items_batch request without a full sync
