@@ -9,6 +9,7 @@ import { Dialog } from '../shell/Shell';
 import { timeText } from '../lib/time';
 import { LoadError, Loading, useLoad, useNet, useTitle, useToast } from '../coex/common';
 import { loadSdk, openSignup, type Launch } from '../owner/meta';
+import { WhatsAppMark } from '../components/WhatsAppMark';
 
 export interface Channel {
   id: string; name: string; branch: string | null; state: 'connecting' | 'connected' | 'failed' | 'disconnected'; isDefault: boolean;
@@ -35,22 +36,27 @@ export function ApiChannelsSection({ networkId, admin, sendingSystem }: { networ
   const { data, failed, reload } = useLoad<{ rows: Channel[] }>(`/api/console/networks/${networkId}/channels`);
   const [connecting, setConnecting] = useState(false);
   const live = (data?.rows || []).filter((c) => c.state !== 'disconnected'); const gone = (data?.rows.length || 0) - live.length;
-  return <section id="s-api" className="set-section" aria-labelledby="s-api-t">
-    <header className="set-head"><span className="set-head-icon" aria-hidden="true"><Icon name="plug" /></span><h2 id="s-api-t" className="h2">WhatsApp Business API</h2>
-      {admin && <div className="set-head-action"><button className="btn btn-secondary btn-sm" onClick={() => setConnecting(true)}><Icon name="plus" />Connect number</button></div>}</header>
-    <div className="set-body">
-      <p className="hint set-intro">Numbers that run on the WhatsApp Business Platform only, for the whole network: a shop or customer-service line, answered by agents. Members’ own phones stay on the Board. Only these numbers can use a catalog.</p>
-      {failed ? <LoadError view="the numbers" retry={reload} /> : !data ? <Loading /> : <>
-        {!live.length && <div className="set-row"><span className="set-text"><span className="set-label">No number connected</span>
-          <span className="hint">{admin ? 'Connect one to sell with catalogs and product messages.' : 'An admin connects it.'}</span></span></div>}
-        {live.map((c) => <div className="set-row" key={c.id}>
-          <span className="set-text"><span className="set-label row">{c.name}{c.isDefault && <span className="badge">Default for commerce</span>}</span>
-            <span className="hint">{c.number ? <span className="mono">{c.number}</span> : 'Number not connected yet'}{c.branch && ` · ${c.branch}`}{c.verifiedName && ` · shown as “${c.verifiedName}”`}</span>
-            {c.state === 'connected' && <span className="hint row"><Quality q={c.quality} />{c.messagingLimit && <> · {TIER[c.messagingLimit] || c.messagingLimit}</>}</span>}</span>
-          <span className="set-control row"><span className={STATE_BADGE[c.state]}>{STATE_LABEL[c.state]}</span><Link className="btn btn-secondary btn-sm" to={`/n/${networkId}/channels/${c.id}`}>Manage</Link></span>
-        </div>)}
-        {gone > 0 && <p className="hint set-intro">{gone === 1 ? '1 disconnected number' : `${gone} disconnected numbers`} kept in the history.</p>}</>}
-    </div>
+  const connect = admin && <button className={`btn ${live.length ? 'btn-secondary btn-sm' : 'btn-primary'}`} onClick={() => setConnecting(true)}><Icon name="plus" />Connect number</button>;
+  return <section id="s-api" className="set-section wa-section" aria-labelledby="s-api-t">
+    <header className="set-head"><WhatsAppMark size={36} />
+      <div className="set-head-text"><h2 id="s-api-t" className="h2">WhatsApp Business API</h2>
+        <p className="hint">The network’s own numbers on the WhatsApp Business Platform, answered by agents. Only these numbers can use a catalog.</p></div>
+      {live.length > 0 && connect && <div className="set-head-action">{connect}</div>}</header>
+    {failed ? <div className="set-body"><LoadError view="the numbers" retry={reload} /></div> : !data ? <div className="set-body"><Loading /></div> : !live.length
+      ? <div className="wa-empty"><WhatsAppMark size={48} variant="soft" />
+        <strong>Connect a WhatsApp Business API number</strong>
+        <p className="muted">A shop or customer-service line for the whole network: sell from catalogs, send product messages, and let agents answer together. Members’ own phones stay on Members.</p>
+        {connect || <p className="hint">An admin connects it.</p>}</div>
+      : <ul className="wa-list">{live.map((c) => <li key={c.id}>
+        <Link className="wa-item" to={`/n/${networkId}/channels/${c.id}`}>
+          <WhatsAppMark size={36} variant="soft" />
+          <span className="wa-item-main"><span className="wa-item-name">{c.name}{c.isDefault && <span className="role-chip">Default for commerce</span>}</span>
+            <span className="hint">{c.number ? <span className="mono">{c.number}</span> : 'Number not connected yet'}{c.verifiedName && ` · “${c.verifiedName}”`}{c.branch && ` · ${c.branch}`}</span></span>
+          {c.state === 'connected' && <span className="wa-item-health"><Quality q={c.quality} /><span className="hint">{c.messagingLimit ? TIER[c.messagingLimit] || c.messagingLimit : ''}</span></span>}
+          <span className={STATE_BADGE[c.state]}>{STATE_LABEL[c.state]}</span>
+          <Icon name="chevron" size={16} />
+        </Link></li>)}</ul>}
+    {gone > 0 && <p className="note panel-note"><Icon name="history" />{gone === 1 ? '1 disconnected number' : `${gone} disconnected numbers`} kept in the history.</p>}
     {connecting && <ConnectDialog networkId={networkId} sendingSystem={sendingSystem} onClose={() => setConnecting(false)} onDone={reload} />}
   </section>;
 }
@@ -130,8 +136,8 @@ export function ChannelPage() {
   return <section className="page">
     <nav className="crumbs"><Link to={`/n/${networkId}/settings#s-api`}>Settings</Link><span aria-hidden="true"> / </span>{c.name}</nav>
     <header className="page-header">
-      <div><h1 className="h1">{c.name}</h1><p className="muted row"><span className={STATE_BADGE[c.state]}>{STATE_LABEL[c.state]}</span><span className="badge">WhatsApp Business API</span>
-        {c.number && <span className="mono">{c.number}</span>}{c.branch && <span>· {c.branch}</span>}</p></div>
+      <div className="wa-page-title"><WhatsAppMark size={44} /><div><h1 className="h1">{c.name}</h1><p className="muted row"><span className={STATE_BADGE[c.state]}>{STATE_LABEL[c.state]}</span><span className="badge">WhatsApp Business API</span>
+        {c.number && <span className="mono">{c.number}</span>}{c.branch && <span>· {c.branch}</span>}</p></div></div>
       {admin && !off && <div className="row">
         {c.state !== 'connected' && <button className="btn btn-primary" onClick={() => setDialog('connect')}>{c.state === 'failed' ? 'Try again' : 'Continue connecting'}</button>}
         <button className="btn btn-secondary btn-danger" onClick={() => setDialog('disconnect')}>Disconnect</button></div>}

@@ -26,6 +26,7 @@
   --shadow-dialog: 0 0 0 1px rgb(15 23 42 / 0.04), 0 24px 56px -12px rgb(15 23 42 / 0.28), 0 6px 16px -6px rgb(15 23 42 / 0.08);
   --shadow-sheet: 0 0 0 1px rgb(15 23 42 / 0.04), 0 -24px 56px -12px rgb(15 23 42 / 0.28);
   --backdrop: rgba(15, 23, 43, 0.5);
+  --wa-green: #25d366; --wa-green-soft: rgb(37 211 102 / 0.12); --wa-green-ink: #128c4a; /* WhatsApp's brand colours: the WhatsApp mark only (components/WhatsAppMark.tsx) */
 
   --font: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
