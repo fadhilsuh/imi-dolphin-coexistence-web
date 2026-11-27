@@ -26,6 +26,7 @@ const paths: Record<string, React.ReactNode> = {
   history: <><path d="M2.8 8a5.2 5.2 0 1 0 1.5-3.7L2.5 6" {...P} /><path d="M2.5 3v3h3M8 5.2V8l2 1.2" {...P} /></>,
   send: <><path d="M14 2 7.2 8.8" {...P} /><path d="M14 2 9.6 14l-2.4-5.2L2 6.4 14 2Z" {...P} /></>,
   chevron: <path d="m4.5 6.5 3.5 3.5 3.5-3.5" {...P} />,
+  bell: <><path d="M4 11.5V7.2a4 4 0 0 1 8 0v4.3l1 1.2H3l1-1.2Z" {...P} /><path d="M6.6 14a1.5 1.5 0 0 0 2.8 0" {...P} /></>,
   tick: <path d="m3.8 8.4 2.7 2.7 5.7-6" {...P} />,
   filter: <path d="M2.5 3.5h11l-4.2 5v4l-2.6 1.2V8.5L2.5 3.5Z" {...P} />,
   inbox: <><path d="M2.5 9.5 4.3 3.8a1 1 0 0 1 1-.8h5.4a1 1 0 0 1 1 .8l1.8 5.7v3a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1v-3Z" {...P} /><path d="M2.5 9.5h3l1 1.5h3l1-1.5h3" {...P} /></>,

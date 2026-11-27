@@ -135,7 +135,7 @@ button.fig-btn:hover { background: var(--bg-subtle); }
 /* Send products */
 .send-grid { display: grid; grid-template-columns: 300px minmax(0, 1fr) 320px; gap: 12px; align-items: start; }
 .send-grid > .send-empty { grid-column: span 2; }
-.conv-pick { position: sticky; top: 12px; }
+.conv-pick { position: sticky; top: calc(var(--appbar-h) + 12px); }
 .conv-list { list-style: none; margin: 0; padding: 6px; display: flex; flex-direction: column; gap: 2px; max-height: 62vh; overflow-y: auto; }
 .conv-item { width: 100%; display: flex; gap: 10px; padding: 10px; border: 0; border-radius: var(--radius-md); background: transparent; font: inherit; color: inherit; text-align: left; }
 .conv-item:hover { background: var(--bg-page); }
@@ -157,7 +157,7 @@ button.fig-btn:hover { background: var(--bg-subtle); }
 .pick-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 420px; overflow-y: auto; padding-right: 2px; }
 .pick-main { flex: 1; } .pick-main b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .why { margin-left: auto; font-size: 13px; line-height: 18px; color: var(--text-warning); background: var(--bg-warning-soft); padding: 2px 8px; border-radius: var(--radius-full); white-space: nowrap; }
-.send-side { display: flex; flex-direction: column; gap: 12px; position: sticky; top: 12px; }
+.send-side { display: flex; flex-direction: column; gap: 12px; position: sticky; top: calc(var(--appbar-h) + 12px); }
 .checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 20px; }
 .checks li { display: grid; grid-template-columns: auto 1fr; gap: 8px; } .checks .icon { margin-top: 2px; }
 .checks .ok .icon { color: var(--text-success); } .checks .bad { color: var(--text-danger); }
