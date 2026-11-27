@@ -23,8 +23,8 @@ const Checkout = lazy(() => import('./commerce/Checkout').then((m) => ({ default
 const Connection = lazy(() => import('./commerce/Connection').then((m) => ({ default: m.Connection })));
 
 const OwnerPage = lazy(() => import('./owner/OwnerPage'));
-const ApiMemberPage = lazy(() => import('./apinum/pages').then((m) => ({ default: m.ApiMemberPage })));
-const ApiOwnerPreview = lazy(() => import('./apinum/pages').then((m) => ({ default: m.ApiOwnerPreview })));
+const ChannelPage = lazy(() => import('./apinum/pages').then((m) => ({ default: m.ChannelPage })));
+const ApiConversationView = lazy(() => import('./apinum/pages').then((m) => ({ default: m.ApiConversationView })));
 const Signed = () => <SessionProvider><Outlet /></SessionProvider>;
 
 // /i/:token: the owner's pages (no sign-in). Sign-in pages are shared with CP-9; /n/:networkId/* are Coexistence's own screens.
@@ -45,8 +45,8 @@ createRoot(document.getElementById('root')!).render(
             <Route path="/n/:networkId" element={<NetworkShell />}>
               <Route path="board" element={<Board />} />
               <Route path="members/:memberId" element={<Member />} />
-              <Route path="api-numbers/:memberId" element={<ApiMemberPage />} />
-              <Route path="api-numbers/:memberId/owner" element={<ApiOwnerPreview />} />
+              <Route path="channels/:channelId" element={<ChannelPage />} />
+              <Route path="conversations/api/:convId" element={<ApiConversationView />} />
               <Route path="conversations" element={<Conversations />} />
               <Route path="conversations/:conversationId" element={<ConversationView />} />
               <Route path="dashboard" element={<Dashboard />} />

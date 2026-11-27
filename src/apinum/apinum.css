@@ -1,26 +1,14 @@
-/* WhatsApp Business API numbers (concept). Sonar tokens only (tokens.css), same panels and badges as the console. */
+/* WhatsApp Business API channels (concept). Sonar tokens only (tokens.css), same panels and badges as the console. */
 .badge-concept { background: var(--bg-warning-soft); color: var(--text-warning); box-shadow: inset 0 0 0 1px var(--border-subtle); font-size: 12px; line-height: 18px; }
+.set-intro { padding: 12px 20px 0; margin: 0; }
+.set-head-action { display: flex; align-items: center; gap: 8px; }
 
-/* Connection type choice */
-.type-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; border: 0; padding: 0; margin: 0; }
-.type-card { position: relative; display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: var(--radius-xl); cursor: pointer;
-  box-shadow: inset 0 0 0 1px var(--border-default); background: var(--bg-surface); }
-.type-card input { position: absolute; opacity: 0; pointer-events: none; }
-.type-card:hover { box-shadow: inset 0 0 0 1px var(--border-strong); }
-.type-card:has(input:focus-visible) { outline: 2px solid var(--border-focus); outline-offset: 2px; }
-.type-card-on, .type-card-on:hover { box-shadow: inset 0 0 0 2px var(--bg-primary); background: var(--bg-accent-soft); }
-.type-card-off { cursor: not-allowed; opacity: .6; }
-.type-card-icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--radius-full); background: var(--bg-neutral-soft); color: var(--text-accent); }
-.type-card-text { display: flex; flex-direction: column; gap: 2px; }
-.compare-table th[scope='row'] { font-weight: 500; white-space: nowrap; }
-.compare-table td, .compare-table th { vertical-align: top; }
-
-.radio, .check { display: flex; align-items: center; gap: 8px; font-size: 15px; line-height: 24px; cursor: pointer; }
+/* Connect dialog */
+.check { display: flex; align-items: center; gap: 8px; font-size: 15px; line-height: 24px; cursor: pointer; }
+.check-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
 .hint-warn { color: var(--text-warning); }
-fieldset.field { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 4px; }
-fieldset.field legend { font-weight: 500; margin-bottom: 4px; }
 
-/* Number page */
+/* Channel page */
 .setup-steps { list-style: none; margin: 0; padding: 12px 20px 16px; display: flex; flex-direction: column; gap: 12px; }
 .setup-steps li { display: flex; gap: 10px; align-items: flex-start; color: var(--text-muted); }
 .setup-steps li.done { color: var(--text-default); }
@@ -32,8 +20,19 @@ fieldset.field legend { font-weight: 500; margin-bottom: 4px; }
 .concept-panel { border-style: dashed; }
 .row.wrap { flex-wrap: wrap; }
 
-/* Owner page preview */
-.owner-preview .owner-card { max-width: 640px; margin: 0 auto; padding: 24px; border-radius: var(--radius-xl); background: var(--bg-surface); box-shadow: var(--shadow-hairline); display: flex; flex-direction: column; gap: 16px; }
-.check-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+/* Reply state: one pill, the same in the list, the header and the side panel */
+.rs { display: inline-flex; align-items: center; white-space: nowrap; font: 500 13px/20px var(--font); padding: 2px 10px; border-radius: var(--radius-full); box-shadow: inset 0 0 0 1px var(--border-default); color: var(--text-default); }
+.rs-open { background: var(--bg-success-soft); }
+.rs-mine { background: var(--bg-accent-soft); box-shadow: inset 0 0 0 1.5px var(--bg-primary); }
+.rs-held { background: var(--bg-neutral-soft); }
+.rs-closed { background: var(--bg-warning-soft); color: var(--text-warning); }
+.rs-blocked { background: var(--bg-danger-soft); color: var(--text-danger); }
+.chan-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--text-muted); white-space: nowrap; }
+.seg-btn { display: inline-flex; align-items: center; gap: 6px; }
+.seg-count { color: var(--text-subtle); font-variant-numeric: tabular-nums; }
 
-@media (max-width: 640px) { .compare-table th[scope='row'] { white-space: normal; } .owner-preview .owner-card { padding: 16px; } }
+/* Business API thread */
+.api-product { display: flex; flex-direction: column; gap: 2px; }
+.chat-time .tick { color: var(--text-subtle); }
+.api-sim { border: 1px dashed var(--border-default); border-radius: var(--radius-lg); padding: 12px; }
+.api-sim h2 { display: flex; align-items: center; gap: 8px; }

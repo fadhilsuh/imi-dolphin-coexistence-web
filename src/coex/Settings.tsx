@@ -5,8 +5,7 @@ import { Dialog } from '../shell/Shell';
 import { timeText } from '../lib/time';
 import { LoadError, Loading, useLoad, useNet, useTitle, useToast } from './common';
 import { Icon, type IconName } from '../components/icons';
-import { useMe } from '../auth/session';
-import { ApiNumError, useApiNumbers } from '../apinum/store';
+import { ApiChannelsSection } from '../apinum/pages';
 import { Select } from '../components/Select';
 import { CopyLink } from '../components/CopyLink';
 
@@ -21,7 +20,7 @@ type Editable = Omit<S, 'name' | 'sendingSystem' | 'support' | 'canEdit'>;
 
 const SECTIONS: { id: string; label: string; icon: IconName; adminOnly?: boolean }[] = [
   { id: 's-gen', label: 'General', icon: 'gear' }, { id: 's-auto', label: 'Automation', icon: 'bot' }, { id: 's-fu', label: 'Follow-up', icon: 'clock' },
-  { id: 's-pr', label: 'Privacy', icon: 'shield' }, { id: 's-conn', label: 'Connection types', icon: 'plug' }, { id: 's-people', label: 'People', icon: 'user', adminOnly: true }, { id: 's-hist', label: 'History', icon: 'history', adminOnly: true },
+  { id: 's-pr', label: 'Privacy', icon: 'shield' }, { id: 's-api', label: 'WhatsApp Business API', icon: 'plug' }, { id: 's-people', label: 'People', icon: 'user', adminOnly: true }, { id: 's-hist', label: 'History', icon: 'history', adminOnly: true },
 ];
 
 /** One settings card: an icon, a title and its rows (or a table for People and History). */
@@ -105,7 +104,7 @@ export function Settings() {
               <Select id="ca" disabled={ro} value={draft.contentAccess} onChange={(v) => set('contentAccess', v)}
                 options={[{ value: 'with_reason', label: 'Open with a reason' }, { value: 'without_reason', label: 'Open without a reason' }, { value: 'never', label: 'Never' }]} /></Row>
           </Section>
-          <ConnectionTypes networkId={networkId} admin={role === 'admin'} toast={toast} />
+          <ApiChannelsSection networkId={networkId} admin={role === 'admin'} sendingSystem={data.sendingSystem} />
           {role === 'admin' && <People networkId={networkId} network={network.name} toast={toast} />}
           {role === 'admin' && <History networkId={networkId} />}
         </div>
@@ -160,14 +159,4 @@ function History({ networkId }: { networkId: string }) {
     <div className="table-wrap"><table className="table table-flat"><thead><tr><th>Time</th><th>Who</th><th>Change</th><th>Before</th><th>After</th></tr></thead>
       <tbody>{data.rows.map((r, i) => <tr key={i}><td className="nowrap muted">{timeText(r.at)}</td><td>{r.who}</td><td className="hist-what">{r.what}</td>
         <td><span className="val val-before">{r.before ?? 'None'}</span></td><td><span className="val val-after">{r.after ?? 'None'}</span></td></tr>)}</tbody></table></div>}</Section>;
-}
-
-/** Concept: which connection types admins may choose in Add member. Saved at once, in this browser only (no backend yet). */
-function ConnectionTypes({ networkId, admin, toast }: { networkId: string; admin: boolean; toast: (t: string) => void }) {
-  const { me } = useMe(); const api = useApiNumbers(networkId, me.account.name || me.account.email); const a = api.db.allowed;
-  const flip = (k: 'coexistence' | 'api', v: boolean) => { try { api.setAllowed(k, v); toast('Connection types saved (concept).'); } catch (e) { toast(e instanceof ApiNumError ? e.message : 'Not saved.'); } };
-  return <Section id="s-conn" icon="plug" title="Connection types" action={<span className="badge badge-concept">Concept</span>}>
-    <Toggle id="ct-coex" label="WhatsApp Business app (Coexistence)" help="The owner keeps the app on the phone. No catalogs or product messages: Meta does not support them for these numbers." checked={a.coexistence} disabled={!admin} onChange={(v) => flip('coexistence', v)} />
-    <Toggle id="ct-api" label="WhatsApp Business API" help="The number runs on the WhatsApp Business Platform only, through 3Dolphins. Needed for catalogs and product messages." checked={a.api} disabled={!admin} onChange={(v) => flip('api', v)} />
-  </Section>;
 }
