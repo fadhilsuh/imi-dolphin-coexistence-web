@@ -53,7 +53,8 @@ export function Connection() {
         <div className="set-body">{(['whatsapp', 'messenger', 'instagram'] as Channel[]).map((ch) => { const a = conn.assets[ch];
           return <div className="set-row" key={ch}><span className="set-text"><span className="set-label row"><ChannelMark channel={ch} /></span>
             <span className="hint">{a ? `${a.name} · ${a.handle}` : `No ${CHANNEL_LABEL[ch]} account linked`}</span>
-            {a && <span className="hint">{ch === 'whatsapp' ? 'One catalog per WhatsApp Business Account; every number on it uses the same catalog.' : 'Products must belong to the catalog of the Page that sends.'}</span>}</span>
+            {a && <span className="hint">{ch === 'whatsapp' ? 'One catalog per WhatsApp Business Account; every number on it uses the same catalog.' : 'Products must belong to the catalog of the Page that sends.'}</span>}
+            {ch === 'whatsapp' && <span className="hint">Only WhatsApp Business API numbers can use a catalog; Coexistence numbers cannot (Meta). Connect one on the number’s page from the Board.</span>}</span>
             <span className="set-control">{a ? <Select aria-label={`Catalog for ${CHANNEL_LABEL[ch]}`} disabled={!admin} value={a.catalogId || ''} placeholder="No catalog"
               onChange={(v) => act(() => cm.linkCatalog(ch, v || null), v ? `${CHANNEL_LABEL[ch]} now uses ${catalogs.find((c) => c.id === v)?.name}.` : `Catalog unlinked from ${CHANNEL_LABEL[ch]}.`)}
               options={[{ value: '', label: 'No catalog' }, ...catalogs.map((c) => ({ value: c.id, label: c.name }))]} />

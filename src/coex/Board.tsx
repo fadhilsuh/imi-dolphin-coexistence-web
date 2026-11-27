@@ -10,7 +10,11 @@ import { Icon } from '../components/icons';
 import { Select } from '../components/Select';
 import { CopyLink } from '../components/CopyLink';
 import { Capabilities } from './Capabilities';
+import { ApiCapabilities, ApiDetails, TypeChoice, type ConnectionType } from '../apinum/choice';
+import { useApiNumbers } from '../apinum/store';
+import { ApiNumbersPanel } from '../apinum/pages';
 import { downloadCsv, LoadError, Loading, STATE, useLoad, useNet, useTitle, useToast } from './common';
+import { useMe } from '../auth/session';
 
 interface Row { id: string; owner_name: string; owner_email: string; branch: string | null; number: string | null; state: string; risk: string; phone_activity: string | null;
   reminders_sent: number; last_invited_at: string; contacts_state: string; contacts_count: number; history_state: string; history_progress: number; history_declined: boolean;
@@ -35,7 +39,7 @@ function SyncCell({ r }: { r: Row }) {
 }
 
 export function Board() {
-  const { networkId, role, network } = useNet();
+  const { networkId, role, network } = useNet(); const { me } = useMe();
   useTitle(`${network.name} · Board · 3Dolphins`);
   const [q, setQ] = useSearchParams(); const nav = useNavigate();
   const qs = q.toString();
@@ -98,8 +102,10 @@ export function Board() {
             </tr>))}</tbody></table></div>)}
         <p className="note panel-note"><Icon name="alert" />Risk flags are an estimate. We can see messages sent from the phone, not whether the app was opened.</p>
       </section>
-      {adding && <AddMember networkId={networkId} onClose={() => setAdding(false)} onAdded={(owner, id) => {
-        setAdding(false); toast(`${owner} added and invited.`); reload(); if (showLinks) setAdded({ owner, id }); }} />}
+      <ApiNumbersPanel networkId={networkId} />
+      {adding && <AddMember networkId={networkId} actor={me.account.name || me.account.email} onClose={() => setAdding(false)} onAdded={(owner, id) => {
+        setAdding(false); toast(`${owner} added and invited.`); reload(); if (showLinks) setAdded({ owner, id }); }}
+        onAddedApi={(owner, id) => { setAdding(false); toast(`${owner} added and invited (concept).`); nav(`/n/${networkId}/api-numbers/${id}`); }} />}
       {added && <Dialog title={`${added.owner} added and invited.`} onClose={() => setAdded(null)}>
         <p>The invitation email is on its way. You can also send this link yourself, for example by WhatsApp.</p>
         <CopyLink path={`/api/console/networks/${networkId}/members/${added.id}/link`} />
@@ -109,21 +115,41 @@ export function Board() {
   );
 }
 
-export function AddMember({ networkId, onClose, onAdded }: { networkId: string; onClose: () => void; onAdded: (owner: string, id: string) => void }) {
+export function AddMember({ networkId, onClose, onAdded, onAddedApi, actor = 'An admin' }: { networkId: string; onClose: () => void; onAdded: (owner: string, id: string) => void;
+  onAddedApi?: (owner: string, id: string) => void; actor?: string }) {
   const [f, setF] = useState({ ownerName: '', ownerEmail: '', branch: '', phone: '' }); const [error, setError] = useState<string | null>(null); const [busy, setBusy] = useState(false);
-  const [step, setStep] = useState<'capabilities' | 'details'>('capabilities'); // what connecting means comes first, then who to invite
+  // Concept: how the number connects comes first when the network allows both types (WhatsApp Business app or Business API)
+  const apinum = useApiNumbers(networkId, actor); const allowed = apinum.db.allowed; const both = allowed.coexistence && allowed.api;
+  const [type, setType] = useState<ConnectionType>(allowed.coexistence ? 'coexistence' : 'api');
+  const [step, setStep] = useState<'type' | 'capabilities' | 'details' | 'api-caps' | 'api-details'>(both ? 'type' : allowed.coexistence ? 'capabilities' : 'api-caps'); // what connecting means comes first, then who to invite
+  const total = both ? 3 : 2; const n = (i: number) => `Step ${both ? i + 1 : i} of ${total}`;
+  if (step === 'type') return <Dialog title="Add member" wide onClose={onClose}>
+    <p className="step-of">Step 1 of 3 · How the number connects</p>
+    <TypeChoice value={type} onChange={setType} allowed={allowed} />
+    <div className="row-end"><button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button><button type="button" className="btn btn-primary" onClick={() => setStep(type === 'api' ? 'api-caps' : 'capabilities')}>Continue</button></div>
+  </Dialog>;
+  if (step === 'api-caps') return <Dialog title="Add member" wide onClose={onClose}>
+    <p className="step-of">{n(1)} · What a WhatsApp Business API number gets <span className="badge badge-concept">Concept</span></p>
+    <ApiCapabilities />
+    <div className="row-end"><button type="button" className="btn btn-secondary" onClick={both ? () => setStep('type') : onClose}>{both ? <><Icon name="back" />Back</> : 'Cancel'}</button>
+      <button type="button" className="btn btn-primary" onClick={() => setStep('api-details')}>Continue</button></div>
+  </Dialog>;
+  if (step === 'api-details') return <Dialog title="Add member" onClose={onClose}>
+    <p className="step-of">{n(2)} · Owner details <span className="badge badge-concept">Concept</span></p>
+    <ApiDetails onBack={() => setStep('api-caps')} onAdd={(m) => { const r = apinum.add(m); (onAddedApi || onAdded)(r.ownerName, r.id); }} />
+  </Dialog>;
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setError(null);
     try { const r = await api<{ id: string }>('POST', `/api/console/networks/${networkId}/members`, f); onAdded(f.ownerName.trim(), r.id); }
     catch (err) { const x = err as ApiError; setError(x.code === 'invite_limit' ? x.message : x.message); } finally { setBusy(false); }
   };
   if (step === 'capabilities') return <Dialog title="Add member" wide onClose={onClose}>
-    <p className="step-of">Step 1 of 2 · What the member's WhatsApp gets</p>
+    <p className="step-of">{n(1)} · What the member's WhatsApp gets</p>
     <Capabilities />
-    <div className="row-end"><button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button><button type="button" className="btn btn-primary" onClick={() => setStep('details')}>Continue</button></div>
+    <div className="row-end"><button type="button" className="btn btn-secondary" onClick={both ? () => setStep('type') : onClose}>{both ? <><Icon name="back" />Back</> : 'Cancel'}</button><button type="button" className="btn btn-primary" onClick={() => setStep('details')}>Continue</button></div>
   </Dialog>;
   return <Dialog title="Add member" onClose={onClose}><form className="stack" onSubmit={submit}>
-    <p className="step-of">Step 2 of 2 · Owner details</p>
+    <p className="step-of">{n(2)} · Owner details</p>
     {(['ownerName:Owner name', 'ownerEmail:Owner email', 'branch:Branch (optional)', 'phone:WhatsApp Business number (optional)'] as const).map((x) => { const [k, l] = x.split(':') as [keyof typeof f, string];
       return <div className="field" key={k}><label htmlFor={k}>{l}</label><input id={k} type={k === 'ownerEmail' ? 'email' : 'text'} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} required={k === 'ownerName' || k === 'ownerEmail'} /></div>; })}
     <p className="hint">The owner receives the invitation email right away.</p>
