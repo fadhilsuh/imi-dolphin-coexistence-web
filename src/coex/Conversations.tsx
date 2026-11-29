@@ -1,5 +1,5 @@
 // C04 conversation list, C04a release, C05 content access, C06 view and reply (AC-CNV, AC-SUP-07 to -16, -29, -32, AC-RPL, DT-6, DT-9).
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { api, ApiError } from '../api/client';
 import { Dialog } from '../shell/Shell';
@@ -9,7 +9,7 @@ import { useLive } from './live';
 import { StatCard } from '../components/ui/stat-card-clean';
 import { Icon } from '../components/icons';
 import { Select } from '../components/Select';
-import { ProductBubble, ProductsSideBlock, ShareProducts, useChatCommerce } from '../commerce/inbox';
+import { ChatCatalogBlock, ShareFromMeta } from '../commerce/ShareFromMeta';
 import { WhatsAppMark } from '../components/WhatsAppMark';
 
 /** Which number a conversation is on: a member's phone (Business app) or one of the network's Business API numbers. */
@@ -138,16 +138,12 @@ export function ConversationView() {
   useLive(networkId, (id) => { if (!ended && (id === null || id === conversationId)) reload(); }); // a new message appears in the open thread
   const [text, setText] = useState(''); const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null); const [takeover, setTakeover] = useState(false);
   const key = useRef(crypto.randomUUID()); const threadEnd = useRef<HTMLLIElement>(null);
-  // Share catalog products into this chat (Commerce, FR-MSG-06). Business API numbers (channels) only: Meta does not support
-  // catalogs on Coexistence numbers, so a member's chat is not registered with commerce and offers no products.
+  // Share products into this chat (FR-MSG-06), for real: the catalog Meta has connected to the number's WhatsApp account, sent as
+  // product messages and stored in the thread. Business API numbers (channels) only: Meta does not support catalogs on Coexistence.
   const [sharing, setSharing] = useState(false); const { toast, node: toasts } = useToast();
-  const dc = data?.conversation;
-  const chat = useMemo(() => (dc && dc.member.kind === 'channel' ? { id: dc.id, customerName: dc.customerName, customerLast4: dc.customerLast4, window: { open: !!data?.window.open, endsAt: data?.window.endsAt ?? null } } : null),
-    [dc?.id, dc?.member.kind, dc?.customerName, dc?.customerLast4, data?.window.open, data?.window.endsAt]);
-  const shop = useChatCommerce(networkId, chat);
   useTitle(`Customer …${data?.conversation.customerLast4 || ''} · 3Dolphins`);
   useEffect(() => { if (!data) return; setEnded(false); const ms = new Date(data.access.endsAt).getTime() - Date.now(); const t = setTimeout(() => setEnded(true), Math.max(0, ms)); return () => clearTimeout(t); }, [data]);
-  useEffect(() => { threadEnd.current?.scrollIntoView({ block: 'end' }); }, [data?.items.length, shop.messages.length]);
+  useEffect(() => { threadEnd.current?.scrollIntoView({ block: 'end' }); }, [data?.items.length]);
   if (failed && !data) return <section className="stack"><p>Open this conversation to read it.</p><button className="btn btn-primary" onClick={() => setReopen(true)}>Open again</button>
     {reopen && <AccessDialog networkId={networkId} network={network.name} conversationId={conversationId} onClose={() => setReopen(false)} onOpened={() => { setReopen(false); reload(); }} />}</section>;
   if (!data) return <Loading />;
@@ -175,22 +171,22 @@ export function ConversationView() {
     catch (e) { toast((e as ApiError).code === 'hold_already_ended' ? 'This conversation is no longer held.' : 'Not released. Try again.'); }
     reload();
   };
-  // One timeline: the thread's messages and any products shared into it, oldest first.
-  const timeline = [...data.items.map((it) => ({ at: it.at, it, pm: null })), ...shop.messages.map((pm) => ({ at: pm.createdAt, it: null, pm }))]
-    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const isChannel = c.member.kind === 'channel'; // a Business API number: products can be shared
+  // One timeline, oldest first. Product messages are stored in the thread like replies.
+  const timeline = data.items.map((it) => ({ at: it.at, it }));
   const wibDay = (iso: string) => new Date(new Date(iso).getTime() + 7 * 3600000).toISOString().slice(0, 10);
   const rows: React.ReactNode[] = []; let lastDay = ''; let lastLabel = '';
-  timeline.forEach(({ at, it, pm }, i) => {
+  timeline.forEach(({ at, it }, i) => {
     if (wibDay(at) !== lastDay) { lastDay = wibDay(at); lastLabel = ''; rows.push(<li key={`d${i}`} className="chat-day" role="separator"><span>{timeText(at).split(',')[0]}</span></li>); }
-    if (pm) { lastLabel = 'product'; rows.push(<ProductBubble key={pm.id} networkId={networkId} m={pm} />); return; }
     if (!it) return;
     if (it.kind === 'held') { lastLabel = ''; rows.push(<li key={i} className="chat-event"><Icon name="pause" size={14} />{clock(it.at)} · {it.holder === 'owner' ? 'Automation was held: the owner had the conversation.' : 'Automation was held: an agent had the conversation.'}</li>); return; }
     const label = `${it.label}${it.imported ? ' · Imported' : ''}`; const showLabel = label !== lastLabel; lastLabel = label;
     rows.push(<li key={i} className={`chat-msg chat-${it.source}${showLabel ? ' is-first' : ''}`}>
       {showLabel && <span className="chat-label">{label}</span>}
       <div className="chat-bubble">
-        {it.type === 'text' ? <p>{it.text}</p> : <p className="chat-file"><Icon name={it.type === 'unsupported' ? 'alert' : 'download'} size={14} />{it.type === 'unsupported' ? 'Message type not supported' : `${it.type} · file not shown`}</p>}
-        {it.caption && <p className="chat-caption">{it.caption}</p>}
+        {it.type === 'text' || (it.type === 'interactive' && (it.text || it.caption)) ? (it.text && <p>{it.text}</p>)
+          : <p className="chat-file"><Icon name={it.type === 'unsupported' ? 'alert' : 'download'} size={14} />{it.type === 'unsupported' ? 'Message type not supported' : `${it.type} · file not shown`}</p>}
+        {it.caption && <p className={`chat-caption${it.type === 'interactive' ? ' chat-product' : ''}`}>{it.type === 'interactive' && <Icon name="tag" size={12} />}{it.caption}</p>}
         <time className="chat-time" dateTime={it.at}>{clock(it.at)}</time></div></li>);
   });
   const name = !ended && c.customerName ? c.customerName : `Customer …${c.customerLast4}`;
@@ -223,7 +219,7 @@ export function ConversationView() {
                   <textarea aria-label="Reply to the customer" placeholder="Write a reply…" maxLength={1000} value={text} rows={1} onChange={(e) => setText(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(false); } }} />
                   <div className="chat-tools">
-                    {shop.conv && <button type="button" className="chat-tool" onClick={() => setSharing(true)} title="Share products"><Icon name="tag" size={16} /><span>Products</span></button>}
+                    {isChannel && <button type="button" className="chat-tool" onClick={() => setSharing(true)} title="Share products"><Icon name="tag" size={16} /><span>Products</span></button>}
                     {text.length > 800 && <span className="chat-count">{text.length}/1,000</span>}
                     <span className="chat-hint" aria-hidden="true"><kbd>⌘</kbd><kbd>Enter</kbd></span>
                     <button className="chat-send" disabled={!text.trim() || busy} aria-busy={busy || undefined} aria-label={busy ? 'Sending' : 'Send reply'}>{busy ? <span className="spinner" aria-hidden="true" /> : <><Icon name="send" size={14} /><span>Send</span></>}</button>
@@ -244,7 +240,7 @@ export function ConversationView() {
               <dt>Holder</dt><dd>{holderText(c.holder, c.holdUntil)}</dd>
               <dt>Window</dt><dd>{data.window.open ? `Open until ${timeText(data.window.endsAt)}` : 'Closed'}</dd>
               <dt>Access</dt><dd>{ended ? `Ended ${clock(data.access.endsAt)}` : `Until ${clock(data.access.endsAt)}`}</dd></dl></section>
-          {!ended && (shop.conv ? <ProductsSideBlock networkId={networkId} conv={shop.conv} messages={shop.messages} sessions={shop.sessions} onShare={disabledReason ? null : () => setSharing(true)} />
+          {!ended && (isChannel ? <ChatCatalogBlock networkId={networkId} conversationId={conversationId} onShare={disabledReason ? null : () => setSharing(true)} />
             : <section><h2>Products</h2><p className="muted">Products cannot be sent from a member’s own phone (Coexistence). Meta allows catalogs only on Business API numbers.</p></section>)}
           <p className="chat-footnote">Group chats and calls are not included.</p>
         </aside>
@@ -253,8 +249,8 @@ export function ConversationView() {
         <p>{c.member.owner} replied from the phone at {c.ownerLastPhoneAt ? clock(c.ownerLastPhoneAt) : ''}. If you send, automation stays held, and {c.member.owner} can still reply from the phone.</p>
         <div className="row-end"><button className="btn btn-secondary" onClick={() => setTakeover(false)}>Cancel</button><button className="btn btn-primary" onClick={() => send(true)}>Take over and send</button></div></Dialog>}
       {reopen && <AccessDialog networkId={networkId} network={network.name} conversationId={conversationId} onClose={() => setReopen(false)} onOpened={() => { setReopen(false); setData(null); reload(); }} />}
-      {sharing && shop.conv && <ShareProducts conv={shop.conv} ownerHolds={c.holder === 'owner' ? c.member.owner : null} onClose={() => setSharing(false)}
-        onSent={() => { setSharing(false); toast('Products shared. Delivery status updates in the chat.'); }} />}
+      {sharing && isChannel && <ShareFromMeta networkId={networkId} conversationId={conversationId} contact={name} business={c.member.owner} windowOpen={data.window.open}
+        onClose={() => setSharing(false)} onSent={() => { setSharing(false); toast('Products sent on WhatsApp.'); reload(); }} />}
       {toasts}
     </section>
   );

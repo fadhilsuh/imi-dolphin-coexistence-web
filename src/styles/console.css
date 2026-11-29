@@ -642,6 +642,7 @@ input::placeholder, textarea::placeholder { color: var(--text-muted); }
 .chat-platform .chat-time, .chat-console .chat-time { color: rgb(255 255 255 / 0.6); }
 .chat-platform .chat-caption, .chat-console .chat-caption, .chat-platform .chat-file, .chat-console .chat-file { color: rgb(255 255 255 / 0.72); }
 .chat-caption { color: var(--text-muted); margin-top: 4px !important; }
+.chat-product { display: flex; align-items: center; gap: 6px; } /* a product message's summary under its text */
 .chat-file { display: inline-flex; gap: 6px; align-items: center; color: var(--text-muted); }
 .chat-time { display: block; text-align: right; margin-top: 2px; font-size: 11px; line-height: 14px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 
