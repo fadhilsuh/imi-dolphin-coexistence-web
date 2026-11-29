@@ -6,7 +6,7 @@ import { Select } from '../components/Select';
 import { Dialog } from '../shell/Shell';
 import { useNet, useTitle, useToast } from '../coex/common';
 import { checkCatalog, readiness } from './quality';
-import { CommerceError, useCommerce } from './store';
+import { CommerceError, META_CATALOGS, useCommerce } from './store';
 import type { Channel, Source } from './types';
 import { SOURCE_LABEL } from './types';
 import { ago, ChannelMark, plural, Score } from './ui';
@@ -64,7 +64,6 @@ const SOURCES: { s: Source; title: string; text: string; tag?: string }[] = [
   { s: 'mbe', title: 'Meta Business Extension', text: "Meta's guided pop-up creates or connects your business portfolio, Page and catalog.", tag: 'Needs Meta partner approval' },
   { s: 'catalog_api', title: 'Catalog API', text: 'Connect a catalog you already have on Meta, import its products into 3Dolphins and keep them in sync.' },
 ];
-const META_CATALOGS = [{ id: '61579931024', name: 'Prima Spare Parts – Website feed', items: 6 }, { id: '61570098812', name: 'Prima Accessories Shop', items: 5 }, { id: '61572288130', name: 'Prima Lubricants (old)', items: 0 }];
 
 function NewCatalog({ onClose, onDone }: { onClose: () => void; onDone: (id: string, then?: 'add' | 'import') => void }) {
   const { networkId } = useNet(); const { db, createCatalog, demo } = useCommerce(networkId);
@@ -75,7 +74,7 @@ function NewCatalog({ onClose, onDone }: { onClose: () => void; onDone: (id: str
   const create = async () => {
     setBusy(true); setError(null);
     try {
-      if (source === 'catalog_api') { const mc = META_CATALOGS.find((x) => x.id === metaId)!; const c = await createCatalog({ name, currency, source, metaCatalogId: mc.id, metaCatalogName: mc.name, pull: mc.items }); onDone(c.id); }
+      if (source === 'catalog_api') { const mc = META_CATALOGS.find((x) => x.id === metaId)!; const c = await createCatalog({ name, currency, source, metaCatalogId: mc.id, metaCatalogName: mc.name, pull: mc.items.length }); onDone(c.id); }
       else if (source === 'mbe') { const c = await createCatalog({ name, currency, source, metaCatalogId: String(61580000000 + Math.floor(Math.random() * 1e6)), metaCatalogName: `${name} (Meta Business Extension)` }); onDone(c.id, 'add'); }
       else { const c = await createCatalog({ name, currency, source }); onDone(c.id, source === 'file' ? 'import' : 'add'); }
     } catch (e) { setError(e instanceof CommerceError ? e.message : 'Something went wrong. Try again.'); setBusy(false); }
@@ -116,7 +115,7 @@ function NewCatalog({ onClose, onDone }: { onClose: () => void; onDone: (id: str
     <p className="step-of">Step 3 of 3 · Catalogs {db.connection.business?.name} can reach on Meta</p>
     <div className="stack-s" role="radiogroup" aria-label="Meta catalog">{META_CATALOGS.map((mc) => { const used = usedMeta.get(mc.id);
       return <label key={mc.id} className={`pick-row${metaId === mc.id ? ' is-on' : ''}${used ? ' is-off' : ''}`}><input type="radio" name="mc" disabled={!!used} checked={metaId === mc.id} onChange={() => setMetaId(mc.id)} />
-        <span><b>{mc.name}</b><span className="sub">{used ? `Already used by “${used}”` : `${plural(mc.items, 'item')} · id ${mc.id}`}</span></span></label>; })}</div>
+        <span><b>{mc.name}</b><span className="sub">{used ? `Already used by “${used}”` : `${plural(mc.items.length, 'item')} · id ${mc.id}`}</span></span></label>; })}</div>
     <p className="hint">Products are imported into 3Dolphins and keep their source. Pull again any time to bring in new items.</p>
     {error && <p className="field-error" role="alert">{error}</p>}
     <div className="row-end"><button type="button" className="btn btn-secondary" onClick={() => setStep(2)}><Icon name="back" />Back</button><button className="btn btn-primary" disabled={!metaId || busy} aria-busy={busy || undefined} onClick={create}>Connect and import</button></div>

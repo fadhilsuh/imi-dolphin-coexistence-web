@@ -139,9 +139,9 @@ function makeActions(networkId: string, actor: string) {
       return m((db) => {
         if (db.catalogs.some((c) => c.status === 'active' && c.name.trim().toLowerCase() === input.name.trim().toLowerCase())) throw new CommerceError('name_taken', 'A catalog with this name already exists.');
         const c: Catalog = { id: uid('cat'), name: input.name.trim(), currency: input.currency, status: 'active', source: input.source, metaCatalogId: input.metaCatalogId || null,
-          metaCatalogName: input.metaCatalogName || null, createdAt: now(), lastSyncAt: input.pull ? now() : null };
+          metaCatalogName: input.metaCatalogName || null, createdAt: now(), lastSyncAt: input.pull !== undefined ? now() : null };
         db.catalogs.push(c);
-        if (input.pull) pullInto(db, c, input.pull, actor);
+        if (input.pull !== undefined) pullInto(db, c, input.pull, actor); // an empty Meta catalog still logs a pull
         audit(db, actor, 'Created catalog', `${c.name} · ${SOURCE_LABEL[c.source]}`);
         return c;
       });
@@ -459,22 +459,40 @@ function makeActions(networkId: string, actor: string) {
   };
 }
 
-/** Simulated Catalog API pull: Meta items that 3Dolphins does not have yet come in as published and approved. */
+/** One item of a sample Meta catalog: SKU, title, price, brand, category, part number. */
+type MetaItem = [string, string, string, string, string, string];
+/** The catalogs the business portfolio can reach on Meta, each with its own items (concept: the real list is
+ *  GET /{business_id}/owned_product_catalogs and client_product_catalogs, and the items GET /{catalog_id}/products). */
+export const META_CATALOGS: { id: string; name: string; items: MetaItem[] }[] = [
+  { id: '61579931024', name: 'Prima Spare Parts – Website feed', items: [
+    ['SPK-IRD-K16', 'Iridium spark plug K16TT', '98000', 'Denso', 'Ignition', 'K16TT'],
+    ['FLT-AIR-AV', 'Air filter Avanza / Xenia 1.3', '85000', 'Sakura', 'Filters', 'A-1181'],
+    ['FLT-OIL-IN', 'Oil filter Innova / Fortuner diesel', '72000', 'Toyota', 'Filters', '90915-YZZD2'],
+    ['FLT-CAB-XP', 'Cabin air filter Xpander', '115000', 'Denso', 'Filters', 'DCC-3002'],
+    ['BLT-FAN-AV', 'Fan belt Avanza 1.5', '135000', 'Bando', 'Belts', '4PK1215'],
+    ['RAD-CAP-108', 'Radiator cap 108 kPa', '65000', 'Aisin', 'Cooling', 'RC-108'],
+  ] },
+  { id: '61570098812', name: 'Prima Accessories Shop', items: [
+    ['ACC-SUNSHADE-L', 'Windshield sun shade, large', '139000', 'Carall', 'Accessories', 'SS-L'],
+    ['ACC-TIRE-INFL', 'Portable tyre inflator 12 V', '459000', 'Xiaomi', 'Accessories', 'MJCQB05QW'],
+    ['ACC-SEAT-ORG', 'Back seat organiser with tablet holder', '119000', 'Prima', 'Accessories', 'ORG-01'],
+    ['ACC-JUMP-STR', 'Jump starter power bank 1000 A', '899000', 'Baseus', 'Accessories', 'CGNL020101'],
+    ['ACC-CAM-REV', 'Reverse camera with night vision', '329000', 'Prima', 'Accessories', 'RC-NV'],
+    ['ACC-COVER-M', 'Car body cover, size M', '279000', 'Prima', 'Accessories', 'BC-M'],
+  ] },
+  { id: '61572288130', name: 'Prima Lubricants (old)', items: [] },
+];
+
+/** Simulated Catalog API pull: items of the linked Meta catalog that 3Dolphins does not have yet come in as published and approved. */
 function pullInto(db: CommerceDb, c: Catalog, n: number, actor: string) {
-  const pool: [string, string, string, string, Attribute[]][] = [
-    ['ACC-SUNSHADE-L', 'Windshield sun shade, large', '139000', 'Carall', [{ key: 'part_number', value: 'SS-L' }]],
-    ['ACC-TIRE-INFL', 'Portable tyre inflator 12 V', '459000', 'Xiaomi', [{ key: 'part_number', value: 'MJCQB05QW' }]],
-    ['ACC-SEAT-ORG', 'Back seat organiser with tablet holder', '119000', 'Prima', [{ key: 'part_number', value: 'ORG-01' }]],
-    ['ACC-JUMP-STR', 'Jump starter power bank 1000 A', '899000', 'Baseus', [{ key: 'part_number', value: 'CGNL020101' }]],
-    ['ACC-CAM-REV', 'Reverse camera with night vision', '329000', 'Prima', [{ key: 'part_number', value: 'RC-NV' }]],
-    ['ACC-COVER-M', 'Car body cover, size M', '279000', 'Prima', [{ key: 'part_number', value: 'BC-M' }]],
-  ];
+  const pool = META_CATALOGS.find((x) => x.id === c.metaCatalogId)?.items ?? [];
   const have = new Set(db.products.filter((p) => p.catalogId === c.id).map((p) => p.sku));
   const fresh = pool.filter(([sku]) => !have.has(sku)).slice(0, n);
-  for (const [sku, title, price, brand, attributes] of fresh) {
+  for (const [sku, title, price, brand, category, partNumber] of fresh) {
+    const attributes: Attribute[] = [{ key: 'part_number', value: partNumber }];
     db.products.push({ id: uid('prd'), catalogId: c.id, sku, title, description: `${title}. Pulled from the Meta catalog “${c.metaCatalogName}”.`, price, currency: c.currency,
-      availability: 'in stock', condition: 'new', link: `https://shop.prima.example/p/${sku.toLowerCase()}`, imageUrl: `https://cdn.prima.example/img/${sku.toLowerCase()}.jpg`, brand, gtin: '', mpn: attributes[0].value,
-      category: 'Accessories', attributes, archived: false, source: 'catalog_api', itemGroupId: '', size: '', color: '', gender: '', inventory: 20, feedId: null, metaErrors: [], publish: 'published', review: 'approved', reviewReason: null, error: null, firstPublishedAt: now(), updatedAt: now() });
+      availability: 'in stock', condition: 'new', link: `https://shop.prima.example/p/${sku.toLowerCase()}`, imageUrl: `https://cdn.prima.example/img/${sku.toLowerCase()}.jpg`, brand, gtin: '', mpn: partNumber,
+      category, attributes, archived: false, source: 'catalog_api', itemGroupId: '', size: '', color: '', gender: '', inventory: 20, feedId: null, metaErrors: [], publish: 'published', review: 'approved', reviewReason: null, error: null, firstPublishedAt: now(), updatedAt: now() });
   }
   db.syncRuns.unshift({ id: uid('sr'), catalogId: c.id, at: now(), kind: 'pull', ok: fresh.length, failed: 0, retried: 0, detail: fresh.length ? `${fresh.length} products pulled from Meta catalog “${c.metaCatalogName}”` : 'Nothing new on Meta', by: actor });
   return fresh.length;
