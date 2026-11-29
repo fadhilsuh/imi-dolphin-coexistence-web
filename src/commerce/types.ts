@@ -41,12 +41,16 @@ export interface Catalog {
 }
 
 export interface ChannelAsset { id: string; name: string; handle: string; catalogId: string | null }
+/** The network's Instagram professional account, connected in Settings (concept: Instagram API with Instagram Login). */
+export interface InstagramLink { accountType: 'business' | 'creator'; followers: number; dms: boolean; products: boolean; connectedAt: string; connectedBy: string }
 export interface Connection {
   status: 'not_connected' | 'connected' | 'token_expired';
   business: { id: string; name: string } | null;
   tokenExpiresAt: string | null; connectedAt: string | null; connectedBy: string | null;
   webhook: 'ok' | 'failing'; mbeEligible: boolean;
   assets: { whatsapp: ChannelAsset | null; messenger: ChannelAsset | null; instagram: ChannelAsset | null };
+  /** Set while assets.instagram is: how the account was connected and what it is used for. Missing in older saved data: see igLink(). */
+  instagram?: InstagramLink | null;
 }
 
 export interface Conversation { id: string; channel: Channel; contact: string; handle: string; lastInboundAt: string; lastText: string;

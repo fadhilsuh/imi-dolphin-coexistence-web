@@ -3,7 +3,7 @@ import { guessMapping, normPrice, parseCsv, parseFeed, rowToDraft, SAMPLE_CSV } 
 import { catalogDiagnostics, metaItemErrors } from './diagnostics';
 import { ingestFeed, nextRun, scheduleLabel } from './feeds';
 import { checkCatalog, checkProduct, qualityOf, readiness } from './quality';
-import { pickPartner, productBlock, sendChecks, windowOf } from './rules';
+import { igLink, pickPartner, productBlock, sendChecks, windowOf } from './rules';
 import { seed } from './seed';
 import type { CommerceDb, Product } from './types';
 
@@ -79,6 +79,14 @@ describe('messaging rules (FR-MSG-01, -03, §7.1)', () => {
     expect(productBlock(p('CLT-KIT-AG'), 'whatsapp', db.connection)).toMatch(/review/);
     expect(productBlock(p('BRK-SHOE-AV-R'), 'instagram', db.connection)).toMatch(/not linked/);
     expect(productBlock(p('BRK-SHOE-AV-R'), 'whatsapp', db.connection)).toBeNull();
+  });
+  it('Instagram: products turned off in Settings block Instagram only; older data without settings counts as on', () => {
+    const args = { kind: 'template' as const, products: [ok('cat_parts_p0')], catalog: cat, header: '', body: '', now: NOW };
+    const off = { ...db.connection, instagram: { ...db.connection.instagram!, products: false } };
+    expect(sendChecks({ conn: off, conversation: conv('cv_reza'), ...args }).find((c) => c.id === 'channel')).toMatchObject({ ok: false, text: expect.stringMatching(/turned off in Settings/) });
+    expect(sendChecks({ conn: off, conversation: conv('cv_budi'), ...args, kind: 'single' }).find((c) => c.id === 'channel')?.ok).toBe(true);
+    expect(igLink({ ...db.connection, instagram: undefined })).toMatchObject({ dms: true, products: true });
+    expect(igLink({ ...db.connection, assets: { ...db.connection.assets, instagram: null } })).toBeNull();
   });
 });
 

@@ -721,6 +721,11 @@ input::placeholder, textarea::placeholder { color: var(--text-muted); }
 .wa-tile { display: inline-grid; place-items: center; flex: none; }
 .wa-tile-solid { background: var(--wa-green); color: var(--white); }
 .wa-tile-soft { background: var(--wa-green-soft); color: var(--wa-green-ink); }
+/* Instagram: its gradient names the channel on the Instagram mark only (commerce/InstagramSection.tsx), never 3Dolphins' own interface. */
+.ig-tile { display: inline-grid; place-items: center; flex: none; }
+.ig-tile .icon { stroke-width: 1.8; }
+.ig-tile-solid { background: radial-gradient(circle at 30% 107%, #fdf497 0%, #fd5949 45%, #d6249f 60%, #285aeb 90%); color: var(--white); }
+.ig-tile-soft { background: rgb(214 36 159 / 0.1); color: #c13584; }
 .wa-list { list-style: none; margin: 0; padding: 8px; display: flex; flex-direction: column; gap: 2px; }
 .wa-item { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: var(--radius-lg); color: var(--text-default); text-decoration: none; transition: background-color 150ms ease-out; }
 .wa-item:hover { background: var(--bg-page); text-decoration: none; }

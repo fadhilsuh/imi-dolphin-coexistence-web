@@ -6,6 +6,7 @@ import { timeText } from '../lib/time';
 import { LoadError, Loading, useLoad, useNet, useTitle, useToast } from './common';
 import { Icon, type IconName } from '../components/icons';
 import { ApiChannelsSection } from '../apinum/pages';
+import { InstagramSection } from '../commerce/InstagramSection';
 import { Select } from '../components/Select';
 import { CopyLink } from '../components/CopyLink';
 
@@ -20,7 +21,7 @@ type Editable = Omit<S, 'name' | 'sendingSystem' | 'support' | 'canEdit'>;
 
 const SECTIONS: { id: string; label: string; icon: IconName; adminOnly?: boolean }[] = [
   { id: 's-gen', label: 'General', icon: 'gear' }, { id: 's-auto', label: 'Automation', icon: 'bot' }, { id: 's-fu', label: 'Follow-up', icon: 'clock' },
-  { id: 's-pr', label: 'Privacy', icon: 'shield' }, { id: 's-api', label: 'WhatsApp API', icon: 'wa' }, { id: 's-people', label: 'People', icon: 'user', adminOnly: true }, { id: 's-hist', label: 'History', icon: 'history', adminOnly: true },
+  { id: 's-pr', label: 'Privacy', icon: 'shield' }, { id: 's-api', label: 'WhatsApp API', icon: 'wa' }, { id: 's-ig', label: 'Instagram', icon: 'ig' }, { id: 's-people', label: 'People', icon: 'user', adminOnly: true }, { id: 's-hist', label: 'History', icon: 'history', adminOnly: true },
 ];
 
 /** One settings card: a title with one line on what it governs, then its rows (or a table for People and History). */
@@ -67,6 +68,8 @@ export function Settings() {
   const [current, setCurrent] = useInView(sections.map((x) => x.id));
   const original = (d: S): Editable => { const { name: _n, sendingSystem: _s, support: _p, canEdit: _c, ...rest } = d; return rest; };
   useEffect(() => { if (data) setDraft(original(data)); }, [data]);
+  const loaded = !!data; // a link such as #s-ig opens at that section once the cards are drawn
+  useEffect(() => { if (loaded && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'start' }); }, [loaded]);
   if (failed) return <LoadError view="settings" retry={reload} />;
   if (!data || !draft) return <Loading />;
   const ro = !data.canEdit;
@@ -105,6 +108,7 @@ export function Settings() {
                 options={[{ value: 'with_reason', label: 'Open with a reason' }, { value: 'without_reason', label: 'Open without a reason' }, { value: 'never', label: 'Never' }]} /></Row>
           </Section>
           <ApiChannelsSection networkId={networkId} admin={role === 'admin'} sendingSystem={data.sendingSystem} />
+          <InstagramSection networkId={networkId} admin={role === 'admin'} toast={toast} />
           {role === 'admin' && <People networkId={networkId} network={network.name} toast={toast} />}
           {role === 'admin' && <History networkId={networkId} />}
         </div>

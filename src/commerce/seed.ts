@@ -164,7 +164,8 @@ export function seed(now = Date.now()): CommerceDb {
       connectedBy: 'Demo Admin', webhook: 'ok', mbeEligible: false,
       assets: { whatsapp: { id: '1182736450', name: 'Prima Otomotif', handle: '+62 21 5000 1234', catalogId: 'cat_parts' },
         messenger: { id: '1093847561', name: 'Prima Otomotif (Page)', handle: 'facebook.com/primaotomotif', catalogId: 'cat_parts' },
-        instagram: { id: '1784012938', name: 'prima.otomotif', handle: '@prima.otomotif', catalogId: 'cat_acc' } } },
+        instagram: { id: '1784012938', name: 'prima.otomotif', handle: '@prima.otomotif', catalogId: 'cat_acc' } },
+      instagram: { accountType: 'business', followers: 18400, dms: true, products: true, connectedAt: at(21 * D), connectedBy: 'Demo Admin' } },
     partners: [
       { id: 'pt_paynow', name: 'PayNow Checkout', mode: 'link', available: true, channels: ['whatsapp', 'messenger', 'instagram'], note: 'Hosted checkout page; card, VA and e-wallets' },
       { id: 'pt_klik', name: 'KlikBayar', mode: 'link', available: true, channels: ['whatsapp'], note: 'QRIS and virtual account; WhatsApp only' },

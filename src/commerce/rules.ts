@@ -1,6 +1,6 @@
 // Meta platform rules for product messages (BRD §7.1, §9) and the pre-send check (FR-MSG-01, -03). A failed check blocks sending and
 // no role can force it (rule 7.2). Partner selection for checkout (FR-CHK-02, -06).
-import type { Catalog, Channel, Connection, Conversation, MessageKind, Partner, PartnerRule, Product } from './types';
+import type { Catalog, Channel, Connection, Conversation, InstagramLink, MessageKind, Partner, PartnerRule, Product } from './types';
 import { CHANNEL_LABEL } from './types';
 
 export const HOUR = 3600_000;
@@ -48,6 +48,12 @@ export function productBlock(p: Product, channel: Channel, conn: Connection): st
 
 export interface Check { id: 'token' | 'channel' | 'catalog' | 'window' | 'items' | 'eligible' | 'text'; ok: boolean; text: string }
 /** Every pre-send check, in the order the person reads them. Sending needs all of them to pass. */
+/** The Instagram account's settings; data saved before Settings had an Instagram section gets both uses on. Null when none is connected. */
+export function igLink(conn: Connection): InstagramLink | null {
+  if (!conn.assets.instagram) return null;
+  return conn.instagram ?? { accountType: 'business', followers: 0, dms: true, products: true, connectedAt: conn.connectedAt || new Date(0).toISOString(), connectedBy: conn.connectedBy || '' };
+}
+
 export function sendChecks(args: { conn: Connection; conversation: Conversation | null; kind: MessageKind; products: Product[]; catalog: Catalog | null;
   header: string; body: string; now?: number }): Check[] {
   const { conn, conversation: c, kind, products, catalog, header, body } = args;
@@ -56,7 +62,9 @@ export function sendChecks(args: { conn: Connection; conversation: Conversation 
   out.push({ id: 'token', ok: tokenOk, text: tokenOk ? 'Meta connection is valid' : 'Meta connection has expired. An admin must re-authorize it.' });
   if (!c) { out.push({ id: 'channel', ok: false, text: 'Choose a conversation' }); return out; }
   const asset = conn.assets[c.channel];
-  out.push({ id: 'channel', ok: !!asset, text: asset ? `${CHANNEL_LABEL[c.channel]} account is linked (${asset.name})` : `No ${CHANNEL_LABEL[c.channel]} account is linked` });
+  const igOff = c.channel === 'instagram' && !!asset && igLink(conn)?.products === false;
+  out.push({ id: 'channel', ok: !!asset && !igOff, text: igOff ? 'Product messages from Instagram are turned off in Settings'
+    : asset ? `${CHANNEL_LABEL[c.channel]} account is linked (${asset.name})` : `No ${CHANNEL_LABEL[c.channel]} account is linked` });
   const linked = !!asset && !!catalog && asset.catalogId === catalog.id;
   out.push({ id: 'catalog', ok: linked, text: linked ? `Catalog “${catalog!.name}” is linked to this ${c.channel === 'whatsapp' ? 'WhatsApp Business Account' : 'account'}`
     : catalog ? `Catalog “${catalog.name}” is not linked to this ${CHANNEL_LABEL[c.channel]} account` : 'Choose a catalog' });

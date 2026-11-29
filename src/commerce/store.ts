@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { displayName, useMe } from '../auth/session';
 import { checkCatalog, qualityOf, checkProduct, skuCountsOf } from './quality';
-import { pickPartner, sendChecks } from './rules';
+import { igLink, pickPartner, sendChecks } from './rules';
 import type { Draft } from './csv';
 import { metaItemErrors } from './diagnostics';
 import { ingestFeed, nextRun, type RunInput } from './feeds';
@@ -341,7 +341,29 @@ function makeActions(networkId: string, actor: string) {
       m((db) => { const defaults = { whatsapp: { name: 'Prima Otomotif', handle: '+62 21 5000 1234' }, messenger: { name: 'Prima Otomotif (Page)', handle: 'facebook.com/primaotomotif' }, instagram: { name: 'prima.otomotif', handle: '@prima.otomotif' } };
         db.connection.assets[channel] = { id: String(1e9 + Math.floor(Math.random() * 1e9)), ...defaults[channel], catalogId: null }; audit(db, actor, 'Added channel account', CHANNEL_LABEL[channel]); });
     },
-    async removeAsset(channel: Channel) { await wait(400); m((db) => { db.connection.assets[channel] = null; audit(db, actor, 'Removed channel account', CHANNEL_LABEL[channel]); }); },
+    async removeAsset(channel: Channel) { await wait(400); m((db) => { db.connection.assets[channel] = null; if (channel === 'instagram') db.connection.instagram = null; audit(db, actor, 'Removed channel account', CHANNEL_LABEL[channel]); }); },
+
+    // ---- Instagram (Settings) --------------------------------------------------------------------------------------------------
+    /** Stands for Instagram Login (instagram_business_basic, instagram_business_manage_messages) plus the messages webhook
+     *  subscription. The concept connects a sample professional account. */
+    async connectInstagram() {
+      await wait(1100);
+      m((db) => { const keep = db.connection.assets.instagram?.catalogId ?? null;
+        db.connection.assets.instagram = { id: String(17841400000000000 + Math.floor(Math.random() * 1e9)), name: 'prima.otomotif', handle: '@prima.otomotif', catalogId: keep };
+        db.connection.instagram = { accountType: 'business', followers: 18400, dms: true, products: true, connectedAt: now(), connectedBy: actor };
+        audit(db, actor, 'Connected Instagram', '@prima.otomotif'); });
+    },
+    async disconnectInstagram() {
+      await wait(500);
+      m((db) => { const h = db.connection.assets.instagram?.handle || ''; db.connection.assets.instagram = null; db.connection.instagram = null; audit(db, actor, 'Disconnected Instagram', h); });
+    },
+    async setInstagram(patch: { dms?: boolean; products?: boolean }) {
+      await wait(300);
+      m((db) => { const l = igLink(db.connection); if (!l) throw new CommerceError('no_asset', 'Connect an Instagram account first.');
+        db.connection.instagram = { ...l, ...patch };
+        if (patch.dms !== undefined) audit(db, actor, patch.dms ? 'Turned on Instagram DMs' : 'Turned off Instagram DMs', db.connection.assets.instagram!.handle);
+        if (patch.products !== undefined) audit(db, actor, patch.products ? 'Turned on Instagram product messages' : 'Turned off Instagram product messages', db.connection.assets.instagram!.handle); });
+    },
     /** Concept switches: show what token expiry and a failing webhook do. */
     demo: {
       expireToken: () => m((db) => { db.connection.status = 'token_expired'; db.connection.tokenExpiresAt = new Date(Date.now() - 60_000).toISOString();

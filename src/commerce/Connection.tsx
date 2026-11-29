@@ -1,6 +1,7 @@
 // Meta connection (FR-INT-01 to -03, FR-OPS-03, -07, -08): authorization and token, business portfolio, which catalog each channel
 // account uses (WhatsApp: one catalog per WhatsApp Business Account), webhook health, recent API errors and the audit log.
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { Icon } from '../components/icons';
 import { Select } from '../components/Select';
 import { Dialog } from '../shell/Shell';
@@ -58,6 +59,7 @@ export function Connection() {
             <span className="set-control">{a ? <Select aria-label={`Catalog for ${CHANNEL_LABEL[ch]}`} disabled={!admin} value={a.catalogId || ''} placeholder="No catalog"
               onChange={(v) => act(() => cm.linkCatalog(ch, v || null), v ? `${CHANNEL_LABEL[ch]} now uses ${catalogs.find((c) => c.id === v)?.name}.` : `Catalog unlinked from ${CHANNEL_LABEL[ch]}.`)}
               options={[{ value: '', label: 'No catalog' }, ...catalogs.map((c) => ({ value: c.id, label: c.name }))]} />
+              : ch === 'instagram' ? <Link className="btn btn-secondary" to={`/n/${networkId}/settings#s-ig`}>Connect in Settings</Link>
               : admin && conn.status === 'connected' && <button className="btn btn-secondary" onClick={() => act(() => cm.addAsset(ch), `${CHANNEL_LABEL[ch]} account added.`)}><Icon name="plus" />Add account</button>}</span></div>; })}
         </div>
       </section>
