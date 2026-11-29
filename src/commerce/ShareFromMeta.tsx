@@ -14,7 +14,7 @@ type Kind = 'single' | 'multi' | 'catalog';
 const KINDS: { kind: Kind; label: string; max: number; hint: string }[] = [
   { kind: 'single', label: 'Single product', max: 1, hint: 'One product with a View button.' },
   { kind: 'multi', label: 'Multi-product', max: 30, hint: 'Up to 30 products, with a header and a message.' },
-  { kind: 'catalog', label: 'Catalog', max: 1, hint: 'Opens the whole catalog. Pick one product as the thumbnail (optional).' },
+  { kind: 'catalog', label: 'Catalog', max: 1, hint: 'Opens the whole catalog. Tick one product as the thumbnail, or none to let Meta choose.' },
 ];
 const catalogPath = (networkId: string, conversationId: string) => `/api/console/networks/${networkId}/conversations/${conversationId}/catalog`;
 
@@ -86,9 +86,9 @@ export function ShareFromMeta({ networkId, conversationId, contact, business, wi
           <span className="input-icon search sm"><Icon name="search" /><input type="search" aria-label="Search products" placeholder="Search" value={find} onChange={(e) => setFind(e.target.value)} /></span></div>
         <ul className="pick-list">{shown.map((p) => { const on = picked.includes(p.sku); const out = p.availability === 'out of stock';
           return <li key={p.sku}><label className={`pick-row${on ? ' is-on' : ''}`}>
-            <input type={k.max === 1 ? 'radio' : 'checkbox'} name={`mp-${conversationId}`} aria-label={p.title} checked={on} onChange={() => toggle(p.sku)} />
+            <input type={kind === 'single' ? 'radio' : 'checkbox'} name={`mp-${conversationId}`} aria-label={p.title} checked={on} onChange={() => toggle(p.sku)} />
             <Thumb title={p.title} category={p.category} size={32} />
-            <span className="pick-main"><b>{p.title}</b><span className="sub">{p.sku} · {p.price ? money(p.price, p.currency || 'IDR') : p.priceText}{out ? ' · out of stock' : ''}</span></span></label></li>; })}
+            <span className="pick-main"><b>{p.title}</b><span className="sub">{p.sku} · {p.price ? money(p.price, p.currency || 'IDR') : p.priceText || <span className="hint-warn">no price on Meta</span>}{out ? ' · out of stock' : ''}</span></span></label></li>; })}
           {data?.catalog && !shown.length && <li className="empty">{rows.length ? 'No products match.' : 'This catalog has no products on Meta yet.'}</li>}</ul>
       </div>
     </section>

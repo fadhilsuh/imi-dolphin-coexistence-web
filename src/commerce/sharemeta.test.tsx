@@ -57,6 +57,21 @@ describe('Share products in a Business API chat (Meta’s connected catalog, sen
     expect((await screen.findByRole('alert')).textContent).toBe('Not sent. WhatsApp refused it: (#131009) Parameter value is not valid.');
   });
 
+  it('catalog: the thumbnail can be unticked, so Meta chooses', async () => {
+    stub(CATALOG);
+    const onSent = open();
+    await screen.findByText('Sales Clothing');
+    fireEvent.click(screen.getByRole('radio', { name: 'Catalog' }));
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Lihat katalog kami' } });
+    const thumb = screen.getByLabelText('Hoodie Abu') as HTMLInputElement;
+    fireEvent.click(thumb); expect(thumb.checked).toBe(true);
+    fireEvent.click(thumb); expect(thumb.checked).toBe(false);
+    expect(screen.getByText('No thumbnail: Meta uses the first product')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Send on WhatsApp' }));
+    await waitFor(() => expect(onSent).toHaveBeenCalled());
+    expect(calls.find((c) => c.method === 'POST')!.body).toMatchObject({ kind: 'catalog', skus: [], body: 'Lihat katalog kami' });
+  });
+
   it('the side panel names the connected catalog', async () => {
     stub(CATALOG);
     render(<MemoryRouter><ChatCatalogBlock networkId="n1" conversationId="cv1" onShare={() => {}} /></MemoryRouter>);
