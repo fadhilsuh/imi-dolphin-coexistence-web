@@ -3,10 +3,36 @@
 .set-intro { padding: 12px 20px 0; margin: 0; }
 .set-head-action { display: flex; align-items: center; gap: 8px; }
 
-/* Connect dialog */
+/* Connect dialog: fields, two option cards, one primary action. Labels never wrap at the dialog's width. */
 .check { display: flex; align-items: center; gap: 8px; font-size: 15px; line-height: 24px; cursor: pointer; }
 .check-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
 .hint-warn { color: var(--text-warning); }
+.dialog:has(.cn) { width: min(520px, 100%); }
+.cn { display: flex; flex-direction: column; gap: 18px; }
+.cn .step-of { margin-top: -12px; font-size: 13px; }
+.cn-note { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 12px; border-radius: var(--radius-md); background: var(--bg-warning-soft); color: var(--text-warning); font-size: 13px; line-height: 20px; }
+.cn-note .icon { flex: none; margin-top: 2px; }
+.cn-fields { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; }
+.cn-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.cn-option { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px; border: 0; border-radius: var(--radius-lg); background: var(--bg-surface);
+  box-shadow: inset 0 0 0 1px var(--border-default); font: inherit; color: inherit; text-align: left; cursor: pointer; transition: box-shadow 120ms ease, background-color 120ms ease; }
+.cn-option:hover:not([aria-disabled='true']) { box-shadow: inset 0 0 0 1px var(--border-strong); }
+.cn-option:focus-visible { outline: 0; box-shadow: inset 0 0 0 2px var(--border-focus), 0 0 0 3px var(--bg-accent-soft); }
+.cn-option.is-on { box-shadow: inset 0 0 0 2px var(--border-focus); background: var(--bg-accent-soft); }
+.cn-option[aria-disabled='true'] { cursor: not-allowed; } .cn-option[aria-disabled='true'] > :not(.cn-option-text) { opacity: 0.45; } .cn-option[aria-disabled='true'] b { color: var(--text-muted); }
+.cn-option-icon { width: 32px; height: 32px; border-radius: var(--radius-md); background: var(--bg-subtle); display: grid; place-items: center; color: var(--icon-default); }
+.cn-option.is-on .cn-option-icon { background: var(--bg-surface); color: var(--text-accent); }
+.cn-option-text { display: flex; flex-direction: column; gap: 2px; font-size: 13px; line-height: 18px; color: var(--text-muted); padding-right: 18px; }
+.cn-option-text b { font-size: 14px; line-height: 20px; font-weight: 600; color: var(--text-default); }
+.cn-radio { position: absolute; top: 14px; right: 14px; width: 16px; height: 16px; border-radius: var(--radius-full); box-shadow: inset 0 0 0 1.5px var(--border-strong); }
+.cn-option.is-on .cn-radio { box-shadow: inset 0 0 0 5px var(--border-focus); }
+.cn-check { display: flex; align-items: center; gap: 10px; font-size: 14px; line-height: 20px; cursor: pointer; }
+.cn-check input, .check input { flex: none; width: 16px; height: 16px; min-height: 0; padding: 0; margin: 0; box-shadow: none; accent-color: var(--bg-primary); }
+.cn-sub { display: flex; flex-direction: column; gap: 10px; margin-top: -8px; padding-left: 26px; }
+.cn-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 20px; }
+.cn-foot { display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px; }
+.cn-foot .btn { white-space: nowrap; }
+@media (max-width: 560px) { .cn-fields, .cn-options { grid-template-columns: 1fr; } }
 
 /* Channel page */
 .setup-steps { list-style: none; margin: 0; padding: 12px 20px 16px; display: flex; flex-direction: column; gap: 12px; }

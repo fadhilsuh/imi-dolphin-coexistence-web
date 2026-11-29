@@ -1,7 +1,7 @@
 // WhatsApp Business API channels: the network's own numbers on the WhatsApp Business Platform only, connected by an admin with
 // Meta's real (standard) Embedded Signup. Service: /api/console/networks/:id/channels (lib/coex/channels.js). Members stay
 // Coexistence numbers on the Board; only channels can use catalogs (Meta does not support them on Coexistence numbers).
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api, ApiError } from '../api/client';
 import { Icon } from '../components/icons';
@@ -68,14 +68,16 @@ export function ApiChannelsSection({ networkId, admin, sendingSystem }: { networ
  */
 export function ConnectDialog({ networkId, sendingSystem, catalogOption, channel, onClose, onDone }: { networkId: string; sendingSystem: string | null; catalogOption: boolean; channel?: Channel; onClose: () => void; onDone?: () => void }) {
   const nav = useNavigate();
-  const withCatalog = useRef(false); // which of the two connect buttons submitted the form
   const [f, setF] = useState({ name: '', branch: '' }); const [onApp, setOnApp] = useState(false); const [deleted, setDeleted] = useState(false);
+  // With or without catalog permission (two Embedded Signup configs on the service). Catalog is the default when it is set up.
+  const [pick, setPick] = useState<'catalog' | 'messages' | null>(null);
+  const plan = pick === 'messages' || !catalogOption ? 'messages' : 'catalog';
   const [prepared, setPrepared] = useState<{ channel: Channel; launch: Launch } | null>(null);
   const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null);
   useEffect(() => { if (prepared) loadSdk(prepared.launch).catch(() => {}); }, [prepared]);
   const prepare = async (e: React.FormEvent) => {
     e.preventDefault(); setError(null); setBusy(true);
-    const catalog = withCatalog.current;
+    const catalog = plan === 'catalog';
     try { setPrepared(await api<{ channel: Channel; launch: Launch }>('POST', `/api/console/networks/${networkId}/channels/launch`, channel ? { channelId: channel.id, catalog } : { ...f, catalog })); onDone?.(); }
     catch (err) { setError((err as ApiError).message || 'Could not start. Try again.'); } finally { setBusy(false); }
   };
@@ -89,40 +91,50 @@ export function ConnectDialog({ networkId, sendingSystem, catalogOption, channel
     } catch { /* the channel page shows where it stopped */ }
     onDone?.(); nav(`/n/${networkId}/channels/${prepared.channel.id}`);
   };
-  const title = channel ? `Finish connecting ${channel.name}` : 'Connect a WhatsApp Business API number';
-  if (prepared) return <Dialog title={title} onClose={onClose}><div className="stack">
-    <p className="step-of">{channel ? 'Meta’s signup' : 'Step 2 of 2 · Meta’s signup'}</p>
-    <p>Meta’s window opens next. In it you choose the business portfolio, create or pick the WhatsApp Business Account, enter the display name customers will see, add the number and type the code Meta sends to it.</p>
-    <p className="hint">{prepared.channel.catalogAccess ? 'Meta also asks the business to let 3Dolphins manage its catalogs. Allow it, so this number can sell from a catalog.' : 'Without catalog permission: this number sends and receives messages only.'}</p>
-    <p className="hint">When it closes, 3Dolphins registers the number with its PIN and points its messages here. Keep this tab open until the number’s page shows.</p>
+  const title = channel ? `Finish connecting ${channel.name}` : 'Connect a Business API number';
+
+  if (prepared) return <Dialog title={title} onClose={onClose}><div className="cn">
+    {!channel && <p className="step-of">Step 2 of 2</p>}
+    <ol className="cn-steps">
+      <li>Sign in with Facebook and choose the business.</li>
+      <li>Pick or create the WhatsApp Business Account and set the display name.</li>
+      <li>Add the number and enter the code Meta sends to it.</li>
+      {prepared.channel.catalogAccess && <li>Allow 3Dolphins to manage the business’s catalogs.</li>}
+    </ol>
+    <p className="hint">Keep this tab open. 3Dolphins finishes the setup when Meta’s window closes.</p>
     {error && <p className="field-error" role="alert">{error}</p>}
-    <div className="row-end"><button className="btn btn-secondary" onClick={onClose} disabled={busy}>Cancel</button>
+    <div className="cn-foot"><button className="btn btn-secondary" onClick={onClose} disabled={busy}>Cancel</button>
       <button className="btn btn-primary" onClick={signup} disabled={busy} aria-busy={busy || undefined}>{busy ? 'Connecting…' : 'Continue with Facebook'}</button></div>
   </div></Dialog>;
-  return <Dialog title={title} onClose={onClose}><form className="stack" onSubmit={prepare}>
-    {!channel && <p className="step-of">Step 1 of 2 · Before you connect</p>}
-    {!sendingSystem && <p className="alert alert-warning"><Icon name="alert" /><span><strong>This network has no sending system.</strong> Agents answer Business API chats in the sending system’s inbox; until one is set, only the console can reply.</span></p>}
-    <ul className="check-list">
-      <li>You sign in with a Facebook account that can manage the business on Meta, or create one on the way.</li>
-      <li>The number receives an SMS or a call for its verification code.</li>
-      <li>The number is used only through 3Dolphins, not in the WhatsApp or WhatsApp Business app.</li>
-      <li>3Dolphins creates and keeps the number’s 6-digit PIN.</li>
-    </ul>
-    <label className="check"><input type="checkbox" checked={onApp} onChange={(e) => setOnApp(e.target.checked)} />This number is on WhatsApp or WhatsApp Business today</label>
-    {onApp && <><p className="hint hint-warn">Delete the WhatsApp account on that phone first (Settings, Account, Delete account). Its chats stay on the phone and do not move to 3Dolphins.</p>
-      <label className="check"><input type="checkbox" checked={deleted} onChange={(e) => setDeleted(e.target.checked)} />The WhatsApp account on the phone is deleted</label></>}
-    {!channel && <>
-      <div className="field"><label htmlFor="cn-name">Channel name in 3Dolphins</label><input id="cn-name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Shop line" maxLength={60} required /></div>
-      <div className="field"><label htmlFor="cn-branch">Branch (optional)</label><input id="cn-branch" value={f.branch} onChange={(e) => setF({ ...f, branch: e.target.value })} maxLength={80} /></div></>}
-    <div className="connect-choice">
-      <p className="label">Catalog permission</p>
-      <p className="hint"><b>With catalog permission</b>, Meta also asks the business to let 3Dolphins manage its catalogs, so this number can sell from a catalog and send product messages. <b>Without it</b>, the number sends and receives messages only.</p>
-      {!catalogOption && <p className="hint hint-warn">Connecting with catalog permission is not set up yet. Ask 3Dolphins support to turn it on.</p>}
-    </div>
+
+  // A plain function, not a component: a component defined here would remount on every render and lose focus.
+  const option = ({ value, icon, name, text, off }: { value: 'catalog' | 'messages'; icon: 'cart' | 'chat'; name: string; text: string; off?: string }) =>
+    <button key={value} type="button" role="radio" aria-checked={plan === value} aria-disabled={off ? true : undefined} className={`cn-option${plan === value ? ' is-on' : ''}`} onClick={() => !off && setPick(value)}>
+      <span className="cn-option-icon"><Icon name={icon} size={18} /></span>
+      <span className="cn-option-text"><b>{name}</b><span>{off || text}</span></span>
+      <span className="cn-radio" aria-hidden="true" />
+    </button>;
+
+  return <Dialog title={title} onClose={onClose}><form className="cn" onSubmit={prepare}>
+    {!channel && <p className="step-of">Step 1 of 2</p>}
+    {!sendingSystem && <p className="cn-note"><Icon name="alert" size={16} /><span>No sending system yet, so only the console can reply to these chats.</span></p>}
+    {!channel && <div className="cn-fields">
+      <div className="field"><label htmlFor="cn-name">Channel name</label><input id="cn-name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Shop line" maxLength={60} required /></div>
+      <div className="field"><label htmlFor="cn-branch">Branch <span className="muted">(optional)</span></label><input id="cn-branch" value={f.branch} onChange={(e) => setF({ ...f, branch: e.target.value })} placeholder="Jakarta" maxLength={80} /></div>
+    </div>}
+    <div className="field"><span id="cn-use">Use this number for</span>
+      <div className="cn-options" role="radiogroup" aria-labelledby="cn-use">
+        {option({ value: 'catalog', icon: 'cart', name: 'Messages and catalog', text: 'Sell from a catalog and send product messages.', off: catalogOption ? undefined : 'Not set up yet. Ask 3Dolphins support.' })}
+        {option({ value: 'messages', icon: 'chat', name: 'Messages only', text: 'Send and receive messages.' })}
+      </div></div>
+    <label className="cn-check"><input type="checkbox" checked={onApp} onChange={(e) => setOnApp(e.target.checked)} /><span>This number is on WhatsApp today</span></label>
+    {onApp && <div className="cn-sub">
+      <p className="hint">Delete the WhatsApp account on that phone first (Settings › Account › Delete account). Its chats stay on the phone.</p>
+      <label className="cn-check"><input type="checkbox" checked={deleted} onChange={(e) => setDeleted(e.target.checked)} /><span>I deleted it</span></label></div>}
+    <p className="hint">Next, Meta’s window opens. You’ll need a Facebook account for the business and the phone, for a code by SMS or call.</p>
     {error && <p className="field-error" role="alert">{error}</p>}
-    <div className="row-end"><button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
-      <button className="btn btn-secondary" disabled={busy || (onApp && !deleted)} aria-busy={busy || undefined} onClick={() => { withCatalog.current = false; }}>Connect without catalog permission</button>
-      <button className="btn btn-primary" disabled={busy || (onApp && !deleted) || !catalogOption} aria-busy={busy || undefined} onClick={() => { withCatalog.current = true; }}>Connect with catalog permission</button></div>
+    <div className="cn-foot"><button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
+      <button className="btn btn-primary" disabled={busy || (onApp && !deleted)} aria-busy={busy || undefined}>Continue</button></div>
   </form></Dialog>;
 }
 

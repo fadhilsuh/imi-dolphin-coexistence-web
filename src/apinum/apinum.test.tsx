@@ -38,11 +38,12 @@ describe('Settings → WhatsApp Business API (real service)', () => {
     }));
     render(<MemoryRouter><ApiChannelsSection networkId="n1" admin sendingSystem={null} /></MemoryRouter>);
     fireEvent.click(await screen.findByRole('button', { name: 'Connect number' }));
-    expect(screen.getByText(/This network has no sending system/)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Channel name in 3Dolphins'), { target: { value: 'Shop line' } });
-    fireEvent.change(screen.getByLabelText('Branch (optional)'), { target: { value: 'Jakarta' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Connect with catalog permission' }));
-    expect(await screen.findByText(/Meta also asks the business to let 3Dolphins manage its catalogs. Allow it/)).toBeTruthy();
+    expect(screen.getByText(/No sending system yet/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Channel name'), { target: { value: 'Shop line' } });
+    fireEvent.change(screen.getByLabelText(/Branch/), { target: { value: 'Jakarta' } });
+    expect(screen.getByRole('radio', { name: /Messages and catalog/ }).getAttribute('aria-checked')).toBe('true'); // the default when it is set up
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(await screen.findByText('Allow 3Dolphins to manage the business’s catalogs.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Continue with Facebook' }));
     await waitFor(() => expect(calls.some((c) => c.url === '/api/complete')).toBe(true));
     expect(calls.find((c) => c.url.endsWith('/launch'))!.body).toEqual({ name: 'Shop line', branch: 'Jakarta', catalog: true });
@@ -56,11 +57,14 @@ describe('Settings → WhatsApp Business API (real service)', () => {
       ? json(201, { channel: { ...channel, state: 'connecting' }, launch: { sessionId: 's1', appId: 'a', graphVersion: 'v23.0', configId: 'cfg', featureType: '' } }) : json(200, { rows: [] })));
     render(<MemoryRouter><ApiChannelsSection networkId="n1" admin sendingSystem="srm" /></MemoryRouter>);
     fireEvent.click(await screen.findByRole('button', { name: 'Connect number' }));
-    fireEvent.change(screen.getByLabelText('Channel name in 3Dolphins'), { target: { value: 'Shop line' } });
-    expect((screen.getByRole('button', { name: 'Connect with catalog permission' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText(/not set up yet/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Connect without catalog permission' }));
-    expect(await screen.findByText(/sends and receives messages only/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Channel name'), { target: { value: 'Shop line' } });
+    const cat = screen.getByRole('radio', { name: /Messages and catalog/ });
+    expect([cat.getAttribute('aria-disabled'), cat.getAttribute('aria-checked')]).toEqual(['true', 'false']);
+    fireEvent.click(cat);
+    expect(screen.getByRole('radio', { name: /Messages only/ }).getAttribute('aria-checked')).toBe('true'); // not set up: messages only
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(await screen.findByRole('button', { name: 'Continue with Facebook' })).toBeTruthy();
+    expect(screen.queryByText('Allow 3Dolphins to manage the business’s catalogs.')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Continue with Facebook' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/closed before the end/);
     expect(screen.getByRole('button', { name: 'Continue with Facebook' })).toBeTruthy();
