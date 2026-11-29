@@ -33,7 +33,7 @@ const Quality = ({ q }: { q: string | null }) => q ? <span className={`quality q
 // ---- Settings: WhatsApp Business API -----------------------------------------------------------------------------------
 
 export function ApiChannelsSection({ networkId, admin, sendingSystem }: { networkId: string; admin: boolean; sendingSystem: string | null }) {
-  const { data, failed, reload } = useLoad<{ rows: Channel[]; catalogOption?: boolean }>(`/api/console/networks/${networkId}/channels`);
+  const { data, failed, reload } = useLoad<{ rows: Channel[] }>(`/api/console/networks/${networkId}/channels`);
   const [connecting, setConnecting] = useState(false);
   const live = (data?.rows || []).filter((c) => c.state !== 'disconnected'); const gone = (data?.rows.length || 0) - live.length;
   const connect = admin && <button className={`btn ${live.length ? 'btn-secondary btn-sm' : 'btn-primary'}`} onClick={() => setConnecting(true)}><Icon name="plus" />Connect number</button>;
@@ -57,7 +57,7 @@ export function ApiChannelsSection({ networkId, admin, sendingSystem }: { networ
           <Icon name="chevron" size={16} />
         </Link></li>)}</ul>}
     {gone > 0 && <p className="note panel-note"><Icon name="history" />{gone === 1 ? '1 disconnected number' : `${gone} disconnected numbers`} kept in the history.</p>}
-    {connecting && <ConnectDialog networkId={networkId} sendingSystem={sendingSystem} catalogOption={!!data?.catalogOption} onClose={() => setConnecting(false)} onDone={reload} />}
+    {connecting && <ConnectDialog networkId={networkId} sendingSystem={sendingSystem} onClose={() => setConnecting(false)} onDone={reload} />}
   </section>;
 }
 
@@ -66,12 +66,11 @@ export function ApiChannelsSection({ networkId, admin, sendingSystem }: { networ
  * here); step 2's button opens Meta's window from the press itself (browsers block a window opened later), then hands Meta's code
  * to POST /api/complete, which registers the number.
  */
-export function ConnectDialog({ networkId, sendingSystem, catalogOption, channel, onClose, onDone }: { networkId: string; sendingSystem: string | null; catalogOption: boolean; channel?: Channel; onClose: () => void; onDone?: () => void }) {
+export function ConnectDialog({ networkId, sendingSystem, channel, onClose, onDone }: { networkId: string; sendingSystem: string | null; channel?: Channel; onClose: () => void; onDone?: () => void }) {
   const nav = useNavigate();
   const [f, setF] = useState({ name: '', branch: '' }); const [onApp, setOnApp] = useState(false); const [deleted, setDeleted] = useState(false);
-  // With or without catalog permission (two Embedded Signup configs on the service). Catalog is the default when it is set up.
-  const [pick, setPick] = useState<'catalog' | 'messages' | null>(null);
-  const plan = pick === 'messages' || !catalogOption ? 'messages' : 'catalog';
+  // "Messages and catalog" (the default) or "Messages only": two Embedded Signup configs on the service, both always offered.
+  const [plan, setPlan] = useState<'catalog' | 'messages'>(channel && !channel.catalogAccess ? 'messages' : 'catalog');
   const [prepared, setPrepared] = useState<{ channel: Channel; launch: Launch } | null>(null);
   const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null);
   useEffect(() => { if (prepared) loadSdk(prepared.launch).catch(() => {}); }, [prepared]);
@@ -99,7 +98,7 @@ export function ConnectDialog({ networkId, sendingSystem, catalogOption, channel
       <li>Sign in with Facebook and choose the business.</li>
       <li>Pick or create the WhatsApp Business Account and set the display name.</li>
       <li>Add the number and enter the code Meta sends to it.</li>
-      {prepared.channel.catalogAccess && <li>Allow 3Dolphins to manage the business’s catalogs.</li>}
+      {prepared.channel.catalogAccess && <li>If Meta asks, allow 3Dolphins to manage the business’s catalogs.</li>}
     </ol>
     <p className="hint">Keep this tab open. 3Dolphins finishes the setup when Meta’s window closes.</p>
     {error && <p className="field-error" role="alert">{error}</p>}
@@ -108,10 +107,10 @@ export function ConnectDialog({ networkId, sendingSystem, catalogOption, channel
   </div></Dialog>;
 
   // A plain function, not a component: a component defined here would remount on every render and lose focus.
-  const option = ({ value, icon, name, text, off }: { value: 'catalog' | 'messages'; icon: 'cart' | 'chat'; name: string; text: string; off?: string }) =>
-    <button key={value} type="button" role="radio" aria-checked={plan === value} aria-disabled={off ? true : undefined} className={`cn-option${plan === value ? ' is-on' : ''}`} onClick={() => !off && setPick(value)}>
+  const option = ({ value, icon, name, text }: { value: 'catalog' | 'messages'; icon: 'cart' | 'chat'; name: string; text: string }) =>
+    <button key={value} type="button" role="radio" aria-checked={plan === value} className={`cn-option${plan === value ? ' is-on' : ''}`} onClick={() => setPlan(value)}>
       <span className="cn-option-icon"><Icon name={icon} size={18} /></span>
-      <span className="cn-option-text"><b>{name}</b><span>{off || text}</span></span>
+      <span className="cn-option-text"><b>{name}</b><span>{text}</span></span>
       <span className="cn-radio" aria-hidden="true" />
     </button>;
 
@@ -124,7 +123,7 @@ export function ConnectDialog({ networkId, sendingSystem, catalogOption, channel
     </div>}
     <div className="field"><span id="cn-use">Use this number for</span>
       <div className="cn-options" role="radiogroup" aria-labelledby="cn-use">
-        {option({ value: 'catalog', icon: 'cart', name: 'Messages and catalog', text: 'Sell from a catalog and send product messages.', off: catalogOption ? undefined : 'Not set up yet. Ask 3Dolphins support.' })}
+        {option({ value: 'catalog', icon: 'cart', name: 'Messages and catalog', text: 'Sell from a catalog and send product messages.' })}
         {option({ value: 'messages', icon: 'chat', name: 'Messages only', text: 'Send and receive messages.' })}
       </div></div>
     <label className="cn-check"><input type="checkbox" checked={onApp} onChange={(e) => setOnApp(e.target.checked)} /><span>This number is on WhatsApp today</span></label>
@@ -146,7 +145,6 @@ export function ChannelPage() {
   const { data: c, failed, reload, setData } = useLoad<Channel>(`${path}?refresh=1`);
   const settings = useLoad<{ sendingSystem: string | null }>(`/api/console/networks/${networkId}/settings`);
   const { toast, node } = useToast(); const [dialog, setDialog] = useState<'connect' | 'rename' | 'branch' | 'disconnect' | null>(null);
-  const options = useLoad<{ catalogOption?: boolean }>(dialog === 'connect' ? `/api/console/networks/${networkId}/channels` : null); // is "with catalog permission" set up?
   useTitle(c ? `${c.name} · ${network.name} · 3Dolphins` : '3Dolphins');
   if (failed) return <LoadError view="the number" retry={reload} />;
   if (!c) return <Loading />;
@@ -189,15 +187,15 @@ export function ChannelPage() {
           <Row label="Branch">{c.branch || <span className="muted">None</span>}{admin && !off && <button className="btn btn-secondary btn-sm" onClick={() => setDialog('branch')}>Change</button>}</Row>
           <Row label="Default for commerce" hint="Product messages and checkout use this number unless a branch has its own">
             {c.isDefault ? <span className="badge">Default</span> : admin && c.state === 'connected' ? <button className="btn btn-secondary btn-sm" onClick={() => patch({ isDefault: true }, 'Default number changed.')}>Make default</button> : <span className="muted">No</span>}</Row>
-          <Row label="Catalog permission" hint={c.catalogAccess ? 'Meta was asked to let 3Dolphins manage the business’s catalogs, so this number can sell from one.' : 'Connected for messages only. Selling from a catalog needs catalog permission.'}>
-            {c.catalogAccess ? <span className="badge badge-connected">Included</span> : <span className="muted">Not included</span>}</Row>
+          <Row label="Used for" hint={c.catalogAccess ? 'This number can sell from a catalog and send product messages.' : 'This number sends and receives messages only.'}>
+            {c.catalogAccess ? 'Messages and catalog' : 'Messages only'}</Row>
           <Row label="Connected">{c.connectedAt ? `${timeText(c.connectedAt)} by ${c.createdBy}` : <span className="muted">Not yet</span>}</Row>
           {off && <Row label="Disconnected">{c.disconnectedAt ? timeText(c.disconnectedAt) : ''}</Row>}
         </div>
       </section>
     </div>
 
-    {dialog === 'connect' && <ConnectDialog networkId={networkId} sendingSystem={settings.data?.sendingSystem ?? null} catalogOption={!!options.data?.catalogOption} channel={c} onClose={() => setDialog(null)} onDone={reload} />}
+    {dialog === 'connect' && <ConnectDialog networkId={networkId} sendingSystem={settings.data?.sendingSystem ?? null} channel={c} onClose={() => setDialog(null)} onDone={reload} />}
     {(dialog === 'rename' || dialog === 'branch') && <TextDialog title={dialog === 'rename' ? 'Rename the channel' : 'Change the branch'} label={dialog === 'rename' ? 'Name' : 'Branch'}
       current={(dialog === 'rename' ? c.name : c.branch) || ''} required={dialog === 'rename'} onClose={() => setDialog(null)}
       onSave={(v) => patch(dialog === 'rename' ? { name: v } : { branch: v }, 'Saved.')} />}
