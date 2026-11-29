@@ -10,7 +10,7 @@ function Card({ title, lead, children }: { title: string; lead?: React.ReactNode
   return (
     <div className="signin">
       <aside className="signin-art" aria-hidden="true">
-        <span className="brand brand-invert"><span className="brand-mark">3D</span>3Dolphins</span>
+        <span className="brand brand-invert"><img className="brand-mark" src="/brand/3dolphins-mark.png" alt="" />3Dolphins</span>
         <div className="art">
           <div className="art-card art-a"><span className="art-dot" /><span className="art-line w60" /><span className="art-line w40" /></div>
           <div className="art-card art-b"><span className="art-line w70" /><span className="art-bars"><i style={{ height: '40%' }} /><i style={{ height: '70%' }} /><i style={{ height: '55%' }} /><i style={{ height: '90%' }} /><i style={{ height: '65%' }} /></span></div>
@@ -19,7 +19,7 @@ function Card({ title, lead, children }: { title: string; lead?: React.ReactNode
       </aside>
       <main className="signin-main" id="main">
         <div className="signin-form">
-          <span className="brand signin-brand-sm"><span className="brand-mark" aria-hidden="true">3D</span>3Dolphins</span>
+          <span className="brand signin-brand-sm"><img className="brand-mark" src="/brand/3dolphins-mark.png" alt="" />3Dolphins</span>
           <div className="signin-head"><h1 className="signin-title">{title}</h1>{lead && <p className="muted">{lead}</p>}</div>
           {children}
         </div>

@@ -30,7 +30,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const load = useCallback(() => { setFailed(false); reload().catch(() => setFailed(true)); }, [reload]);
   useEffect(load, [load]);
   if (!me && failed) {
-    return <div className="auth-page"><main className="card auth-card" id="main"><span className="brand"><span className="brand-mark" aria-hidden="true">3D</span>3Dolphins</span>
+    return <div className="auth-page"><main className="card auth-card" id="main"><span className="brand"><img className="brand-mark" src="/brand/3dolphins-mark.png" alt="" />3Dolphins</span>
       <p role="alert">3Dolphins could not load. Check your connection and try again.</p>
       <button className="btn btn-primary" onClick={load}>Try again</button></main></div>;
   }

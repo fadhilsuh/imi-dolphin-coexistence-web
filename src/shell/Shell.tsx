@@ -114,7 +114,7 @@ export function NetworkShell() {
       <a className="skip" href="#main">Skip to main content</a>
       <nav className={`side${open ? ' is-open' : ''}`} aria-label="Main">
         <div className="side-top">
-          <span className="brand"><span className="brand-mark" aria-hidden="true">3D</span>3Dolphins</span>
+          <span className="brand"><img className="brand-mark" src="/brand/3dolphins-mark.png" alt="" />3Dolphins</span>
         </div>
         <div className="net-card">
           <span className="net-avatar" aria-hidden="true">{net.name.slice(0, 1).toUpperCase()}</span>
@@ -135,7 +135,7 @@ export function NetworkShell() {
       <div className="col">
         <header className="appbar">
           <button type="button" className="appbar-menu" aria-expanded={open} aria-label="Menu" onClick={() => setOpen(!open)}><Icon name="menu" size={18} /></button>
-          <span className="brand appbar-brand"><span className="brand-mark" aria-hidden="true">3D</span>3Dolphins</span>
+          <span className="brand appbar-brand"><img className="brand-mark" src="/brand/3dolphins-mark.png" alt="" />3Dolphins</span>
           {crumb && <p className="appbar-crumb"><span>{crumb[0]}</span><Icon name="chevron" size={14} /><strong>{crumb[1]}</strong></p>}
           <div className="appbar-actions">
             <Notifications networkId={networkId} admin={net.role === 'admin'} />
@@ -175,7 +175,7 @@ export function Landing() {
   useEffect(() => { document.title = 'Your networks · 3Dolphins'; if (me.networks.length === 1) nav(`/n/${me.networks[0].id}/board`, { replace: true }); }, [me, nav]);
   if (me.networks.length === 0) return <NoNetwork />;
   return <div className="auth-page"><main id="main" className="landing">
-    <span className="brand"><span className="brand-mark" aria-hidden="true">3D</span>3Dolphins</span>
+    <span className="brand"><img className="brand-mark" src="/brand/3dolphins-mark.png" alt="" />3Dolphins</span>
     <h1 className="h1">Your networks</h1>
     <p className="side-label">Coexistence</p>
     <ul className="net-list">{me.networks.map((n) => <li key={n.id}><NavLink to={`/n/${n.id}/board`} className="net-card net-link">
@@ -186,13 +186,13 @@ export function Landing() {
 
 export function NoNetwork() {
   const nav = useNavigate();
-  return <div className="auth-page"><main className="card auth-card" id="main"><span className="brand">3Dolphins</span>
+  return <div className="auth-page"><main className="card auth-card" id="main"><span className="brand"><img className="brand-mark" src="/brand/3dolphins-mark.png" alt="" />3Dolphins</span>
     <p>You&apos;re signed in, but you don&apos;t have access to any network. Ask your company&apos;s admin to add you.</p>
     <button className="btn btn-secondary" onClick={async () => { await api('POST', '/api/console/auth/sign-out').catch(() => {}); nav('/sign-in?out=1'); }}>Sign out</button></main></div>;
 }
 
 export function NoAccess() {
   useEffect(() => { document.title = 'Your networks · 3Dolphins'; }, []);
-  return <div className="auth-page"><main id="main" className="card auth-card"><span className="brand"><span className="brand-mark" aria-hidden="true">3D</span>3Dolphins</span>
+  return <div className="auth-page"><main id="main" className="card auth-card"><span className="brand"><img className="brand-mark" src="/brand/3dolphins-mark.png" alt="" />3Dolphins</span>
     <p>You do not have access to this network.</p><NavLink className="btn btn-primary" to="/">Your networks</NavLink></main></div>;
 }
