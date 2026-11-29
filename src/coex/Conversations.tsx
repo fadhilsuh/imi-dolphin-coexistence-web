@@ -138,11 +138,12 @@ export function ConversationView() {
   useLive(networkId, (id) => { if (!ended && (id === null || id === conversationId)) reload(); }); // a new message appears in the open thread
   const [text, setText] = useState(''); const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null); const [takeover, setTakeover] = useState(false);
   const key = useRef(crypto.randomUUID()); const threadEnd = useRef<HTMLLIElement>(null);
-  // Share catalog products into this chat (Commerce, FR-MSG-06).
+  // Share catalog products into this chat (Commerce, FR-MSG-06). Business API numbers (channels) only: Meta does not support
+  // catalogs on Coexistence numbers, so a member's chat is not registered with commerce and offers no products.
   const [sharing, setSharing] = useState(false); const { toast, node: toasts } = useToast();
   const dc = data?.conversation;
-  const chat = useMemo(() => (dc ? { id: dc.id, customerName: dc.customerName, customerLast4: dc.customerLast4, window: { open: !!data?.window.open, endsAt: data?.window.endsAt ?? null } } : null),
-    [dc?.id, dc?.customerName, dc?.customerLast4, data?.window.open, data?.window.endsAt]);
+  const chat = useMemo(() => (dc && dc.member.kind === 'channel' ? { id: dc.id, customerName: dc.customerName, customerLast4: dc.customerLast4, window: { open: !!data?.window.open, endsAt: data?.window.endsAt ?? null } } : null),
+    [dc?.id, dc?.member.kind, dc?.customerName, dc?.customerLast4, data?.window.open, data?.window.endsAt]);
   const shop = useChatCommerce(networkId, chat);
   useTitle(`Customer …${data?.conversation.customerLast4 || ''} · 3Dolphins`);
   useEffect(() => { if (!data) return; setEnded(false); const ms = new Date(data.access.endsAt).getTime() - Date.now(); const t = setTimeout(() => setEnded(true), Math.max(0, ms)); return () => clearTimeout(t); }, [data]);
@@ -222,7 +223,7 @@ export function ConversationView() {
                   <textarea aria-label="Reply to the customer" placeholder="Write a reply…" maxLength={1000} value={text} rows={1} onChange={(e) => setText(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(false); } }} />
                   <div className="chat-tools">
-                    <button type="button" className="chat-tool" onClick={() => setSharing(true)} title="Share products"><Icon name="tag" size={16} /><span>Products</span></button>
+                    {shop.conv && <button type="button" className="chat-tool" onClick={() => setSharing(true)} title="Share products"><Icon name="tag" size={16} /><span>Products</span></button>}
                     {text.length > 800 && <span className="chat-count">{text.length}/1,000</span>}
                     <span className="chat-hint" aria-hidden="true"><kbd>⌘</kbd><kbd>Enter</kbd></span>
                     <button className="chat-send" disabled={!text.trim() || busy} aria-busy={busy || undefined} aria-label={busy ? 'Sending' : 'Send reply'}>{busy ? <span className="spinner" aria-hidden="true" /> : <><Icon name="send" size={14} /><span>Send</span></>}</button>
@@ -243,7 +244,8 @@ export function ConversationView() {
               <dt>Holder</dt><dd>{holderText(c.holder, c.holdUntil)}</dd>
               <dt>Window</dt><dd>{data.window.open ? `Open until ${timeText(data.window.endsAt)}` : 'Closed'}</dd>
               <dt>Access</dt><dd>{ended ? `Ended ${clock(data.access.endsAt)}` : `Until ${clock(data.access.endsAt)}`}</dd></dl></section>
-          {!ended && <ProductsSideBlock networkId={networkId} conv={shop.conv} messages={shop.messages} sessions={shop.sessions} onShare={disabledReason ? null : () => setSharing(true)} />}
+          {!ended && (shop.conv ? <ProductsSideBlock networkId={networkId} conv={shop.conv} messages={shop.messages} sessions={shop.sessions} onShare={disabledReason ? null : () => setSharing(true)} />
+            : <section><h2>Products</h2><p className="muted">Products cannot be sent from a member’s own phone (Coexistence). Meta allows catalogs only on Business API numbers.</p></section>)}
           <p className="chat-footnote">Group chats and calls are not included.</p>
         </aside>
       </div>

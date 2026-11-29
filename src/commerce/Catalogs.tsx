@@ -28,7 +28,8 @@ export function Catalogs() {
   return <section className="page">
     <header className="page-header">
       <div><div className="row"><h1 className="h1">Catalogs</h1></div>
-        <p className="muted">Manage products, check their quality and publish them to Meta for WhatsApp, Messenger and Instagram.</p></div>
+        <p className="muted">Manage products, check their quality and publish them to Meta for WhatsApp, Messenger and Instagram.</p>
+        <p className="hint">On WhatsApp, only Business API numbers can send from a catalog. Members’ own phones (Coexistence) cannot, as Meta does not support it. <Link to={`/n/${networkId}/settings`}>Business API numbers are in Settings</Link>.</p></div>
       {role === 'admin' && <button className="btn btn-primary" onClick={() => setCreating(true)}><Icon name="plus" />New catalog</button>}
     </header>
     {!connected && <div className="alert alert-warning" role="status"><Icon name="alert" /><strong>{db.connection.status === 'token_expired' ? 'Meta access has expired.' : 'Meta is not connected.'}</strong>
