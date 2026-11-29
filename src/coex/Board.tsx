@@ -25,7 +25,7 @@ const tone = (id: string) => `tone-${[...id].reduce((n, ch) => n + ch.charCodeAt
 
 /** Contacts and history of a syncing or connected member, as a count and a small progress bar. */
 function SyncCell({ r }: { r: Row }) {
-  if (!['syncing', 'connected'].includes(r.state)) return <span className="muted">None</span>;
+  if (!['syncing', 'connected'].includes(r.state)) return <span className="muted" aria-label="None">—</span>;
   if (r.contacts_state === 'not_started') return <span className="sub">{syncText(r)}</span>;
   return <div className="sync-cell">
     <span className="sync-line"><Icon name="user" size={12} />Contacts {r.contacts_count}</span>
@@ -36,67 +36,81 @@ function SyncCell({ r }: { r: Row }) {
 
 export function Board() {
   const { networkId, role, network } = useNet();
-  useTitle(`${network.name} · Board · 3Dolphins`);
+  useTitle(`${network.name} · Members · 3Dolphins`);
   const [q, setQ] = useSearchParams(); const nav = useNavigate();
-  const qs = q.toString();
+  // `needs` and `find` filter in the page; the rest go to the service (AC-PRV-56: filters live in the address).
+  const server = new URLSearchParams(q); server.delete('needs'); server.delete('find');
+  const qs = server.toString();
   const { data, failed, reload } = useLoad<BoardData>(`/api/console/networks/${networkId}/board${qs ? `?${qs}` : ''}`);
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState<{ owner: string; id: string } | null>(null);
   const showLinks = !!useLoad<{ showLinks: boolean }>('/api/console/config').data?.showLinks;
   const { toast, node } = useToast();
   const set = (k: string, v: string) => { const n = new URLSearchParams(q); if (v) n.set(k, v); else n.delete(k); setQ(n); };
-  if (failed) return <LoadError view="the board" retry={reload} />;
+  /** One summary segment at a time: choosing one clears the others (they are alternative views of the same list). */
+  const only = (k: string, v: string) => { const n = new URLSearchParams(); const keep = q.get('find'); if (keep) n.set('find', keep); if (q.get(k) !== v) n.set(k, v); setQ(n); };
+  if (failed) return <LoadError view="the members" retry={reload} />;
   if (!data) return <Loading />;
   const s = data.statusLine;
-  const line = s.total ? `${s.connected} of ${s.total} ${s.total === 1 ? 'member' : 'members'} connected${s.needsAction ? ` · ${s.needsAction === 1 ? '1 needs your action' : `${s.needsAction} need your action`}` : ''}` : null; // MSG-120
+  const find = (q.get('find') || '').trim().toLowerCase();
+  const rows = data.rows.filter((r) => (q.get('needs') !== '1' || r.needs_action)
+    && (!find || [r.owner_name, r.owner_email, r.branch || '', r.number || ''].some((v) => v.toLowerCase().includes(find))));
+  const filtered = !!q.toString();
+  const pct = s.total ? Math.round((s.connected / s.total) * 100) : 0;
+  const seg = (k: string, v: string, label: string, value: number | string, tone: string, extra?: React.ReactNode) =>
+    <button type="button" className={`sum-seg sum-${tone}`} aria-pressed={q.get(k) === v} onClick={() => only(k, v)}>
+      <span className="sum-label"><span className="sum-dot" aria-hidden="true" />{label}</span><span className="sum-value">{value}</span>{extra}</button>;
   return (
     <section className="page">
       <header className="page-header">
-        <div><h1 className="h1">Board</h1>{line ? <div className="status-wrap"><p className="status-line">{line}</p>
-          <span className="progress" role="img" aria-label={`${Math.round((s.connected / s.total) * 100)}%`}><span style={{ width: `${(s.connected / s.total) * 100}%` }} /></span></div> : null}</div>
+        <div><h1 className="h1">Members</h1><p className="muted">Salespeople and branches whose WhatsApp Business app is connected to {network.name}.</p></div>
         <div className="row">
-          <button className="btn btn-secondary" onClick={() => downloadCsv(`/api/console/networks/${networkId}/board.csv?${qs}`, 'board.csv')}><Icon name="download" />Export CSV</button>
+          <button className="btn btn-secondary" onClick={() => downloadCsv(`/api/console/networks/${networkId}/board.csv?${qs}`, 'board.csv')}><Icon name="download" />Export</button>
           {role === 'admin' && <button className="btn btn-primary" onClick={() => setAdding(true)}><Icon name="plus" />Add member</button>}
         </div>
       </header>
-      {s.total > 0 && <div className={`kpis ${s.needsAction !== undefined ? 'kpis-5' : 'kpis-4'}`}>
-        <StatCard label="Connected" icon={<Icon name="check" />} value={`${s.connected} of ${s.total}`} onClick={() => set('state', 'connected')} selected={q.get('state') ? q.get('state') === 'connected' : undefined} />
-        {s.needsAction !== undefined && <StatCard label="Need your action" icon={<Icon name="alert" />} value={s.needsAction} footer="Sync missed, disconnected, or invitation not used" />}
-        <StatCard label="At risk" icon={<Icon name="clock" />} value={data.counts.byRisk.at_risk} onClick={() => set('risk', 'at_risk')} selected={q.get('risk') ? q.get('risk') === 'at_risk' : undefined} />
-        <StatCard label="Critical" icon={<Icon name="alert" />} value={data.counts.byRisk.critical} onClick={() => set('risk', 'critical')} selected={q.get('risk') ? q.get('risk') === 'critical' : undefined} />
-        <StatCard label="Invited" icon={<Icon name="link" />} value={data.counts.byState.invited || 0} onClick={() => set('state', 'invited')} selected={q.get('state') ? q.get('state') === 'invited' : undefined} />
+      {s.total > 0 && <div className="summary" role="group" aria-label="Summary: choose one to filter the list">
+        {seg('state', 'connected', 'Connected', `${s.connected} of ${s.total}`, 'ok',
+          <span className="sum-bar" role="img" aria-label={`${pct}% connected`}><span style={{ width: `${pct}%` }} /></span>)}
+        {s.needsAction !== undefined && seg('needs', '1', 'Need your action', s.needsAction, 'bad')}
+        {seg('risk', 'at_risk', 'At risk', data.counts.byRisk.at_risk || 0, 'warn')}
+        {seg('risk', 'critical', 'Critical', data.counts.byRisk.critical || 0, 'bad')}
+        {seg('state', 'invited', 'Invited', data.counts.byState.invited || 0, 'info')}
       </div>}
       <section className="panel panel-flush">
-      <div className="filter-bar panel-toolbar" role="group" aria-label="Filters">
-        <span className="filter-icon" aria-hidden="true"><Icon name="filter" /></span>
-        <Select variant="filter" label="State" aria-label="State" value={q.get('state') || ''} onChange={(v) => set('state', v)}
-          options={[{ value: '', label: 'All states' }, ...Object.entries(STATE).map(([k, v]) => ({ value: k, label: v, meta: data.counts.byState[k] || 0 }))]} />
-        <Select variant="filter" label="Risk" aria-label="Risk" value={q.get('risk') || ''} onChange={(v) => set('risk', v)}
-          options={[{ value: '', label: 'Any risk' }, { value: 'at_risk', label: 'At risk', meta: data.counts.byRisk.at_risk || 0 }, { value: 'critical', label: 'Critical', meta: data.counts.byRisk.critical || 0 }]} />
-        <Select variant="filter" label="Branch" aria-label="Branch" value={q.get('branch') || ''} onChange={(v) => set('branch', v)}
-          options={[{ value: '', label: 'All branches' }, ...data.branches.map((b) => ({ value: b, label: b })), { value: '__none', label: 'No branch' }]} />
-        {q.toString() && <button className="btn-link" onClick={() => setQ(new URLSearchParams())}>Clear filters</button>}
-        <span className="filter-count" aria-live="polite">{data.rows.length === 1 ? '1 member' : `${data.rows.length} members`}</span>
-      </div>
-      {data.rows.length === 0 ? <div className="empty-state"><span className="empty-icon" aria-hidden="true"><Icon name={q.toString() ? 'filter' : 'user'} size={20} /></span>
-        {q.toString() ? <><strong>No members match these filters.</strong><button className="btn-link" onClick={() => setQ(new URLSearchParams())}>Clear filters</button></>
-          : <><strong>No members yet.</strong><p>{role === 'admin' ? 'Add members one by one.' : "The network's admins add them."}</p></>}</div> : (
-        <div className="table-wrap"><table className="table table-flat board-table">
-          <thead><tr><th>Owner</th><th>Number</th><th>State</th><th>Sync</th><th>Phone activity</th><th>Risk</th></tr></thead>
-          <tbody>{data.rows.map((r) => (
-            <tr key={r.id} className={`row-click${r.needs_action ? ' row-attention' : ''}`} onClick={(e) => { if (!(e.target as HTMLElement).closest('a')) nav(`/n/${networkId}/members/${r.id}`); }}>
-              <td><span className="who"><span className={`avatar initials ${tone(r.id)}`} aria-hidden="true">{initials(r.owner_name)}</span>
-                <span><Link className="owner-link" to={`/n/${networkId}/members/${r.id}`}>{r.owner_name}</Link><span className="sub">{r.branch || 'No branch'}</span></span></span></td>
-              <td className="nowrap">{r.number ? <span className="mono">{r.number}</span> : <span className="muted">None</span>}</td>
-              <td><span className={`badge badge-${r.state}`}>{STATE[r.state]}</span>
-                {r.state === 'invited' && <div className="sub">{`Invited ${daysAgo(r.last_invited_at).toLowerCase()}${r.reminders_sent ? ` · ${r.reminders_sent === 1 ? '1 reminder sent' : `${r.reminders_sent} reminders sent`}` : ''}`}</div>}
-                {r.number_not_found && <div className="sub">Number not found</div>}{r.state === 'sync_missed' && <div className="sub">Owner must disconnect and connect again</div>}</td>
-              <td><SyncCell r={r} /></td>
-              <td>{r.state === 'connected' ? <span className={`activity activity-${r.risk}`}><span className="dot" aria-hidden="true" />{daysAgo(r.phone_activity)}</span> : <span className="muted">None</span>}</td>
-              <td>{r.risk !== 'none' && r.state === 'connected' ? <><span className={`badge badge-${r.risk}`}>{r.risk === 'critical' ? 'Critical' : 'At risk'}</span>
-                {r.at_risk_email_at && <div className="sub">Owner asked to open the app · {timeText(r.at_risk_email_at)}</div>}</> : <span className="muted">None</span>}</td>
-            </tr>))}</tbody></table></div>)}
-        <p className="note panel-note"><Icon name="alert" />Risk flags are an estimate. We can see messages sent from the phone, not whether the app was opened.</p>
+        <div className="filter-bar panel-toolbar" role="group" aria-label="Filters">
+          <label className="search-field"><Icon name="search" /><span className="sr-only">Search members</span>
+            <input type="search" placeholder="Search name, email, number or branch" value={q.get('find') || ''} onChange={(e) => set('find', e.target.value)} /></label>
+          <Select variant="filter" label="State" aria-label="State" value={q.get('state') || ''} onChange={(v) => set('state', v)}
+            options={[{ value: '', label: 'All states' }, ...Object.entries(STATE).map(([k, v]) => ({ value: k, label: v, meta: data.counts.byState[k] || 0 }))]} />
+          <Select variant="filter" label="Risk" aria-label="Risk" value={q.get('risk') || ''} onChange={(v) => set('risk', v)}
+            options={[{ value: '', label: 'Any risk' }, { value: 'at_risk', label: 'At risk', meta: data.counts.byRisk.at_risk || 0 }, { value: 'critical', label: 'Critical', meta: data.counts.byRisk.critical || 0 }]} />
+          {data.branches.length > 0 && <Select variant="filter" label="Branch" aria-label="Branch" value={q.get('branch') || ''} onChange={(v) => set('branch', v)}
+            options={[{ value: '', label: 'All branches' }, ...data.branches.map((b) => ({ value: b, label: b })), { value: '__none', label: 'No branch' }]} />}
+          {filtered && <button className="btn-link" onClick={() => setQ(new URLSearchParams())}>Clear</button>}
+          <span className="filter-count" aria-live="polite">{rows.length === 1 ? '1 member' : `${rows.length} members`}</span>
+        </div>
+        {rows.length === 0 ? <div className="empty-state"><span className="empty-icon" aria-hidden="true"><Icon name={filtered ? 'filter' : 'user'} size={20} /></span>
+          {filtered ? <><strong>No members match.</strong><button className="btn-link" onClick={() => setQ(new URLSearchParams())}>Clear filters</button></>
+            : <><strong>No members yet.</strong><p>{role === 'admin' ? 'Add a salesperson or branch to connect their WhatsApp Business app.' : "The network's admins add them."}</p>
+              {role === 'admin' && <button className="btn btn-primary" onClick={() => setAdding(true)}><Icon name="plus" />Add member</button>}</>}</div> : (
+          <div className="table-wrap"><table className="table table-flat board-table">
+            <thead><tr><th>Member</th><th>Number</th><th>State</th><th>Contacts and history</th><th>Phone activity</th><th>Risk</th><th><span className="sr-only">Open</span></th></tr></thead>
+            <tbody>{rows.map((r) => (
+              <tr key={r.id} className={`row-click${r.needs_action ? ' row-attention' : ''}`} onClick={(e) => { if (!(e.target as HTMLElement).closest('a')) nav(`/n/${networkId}/members/${r.id}`); }}>
+                <td><span className="who"><span className={`avatar initials ${tone(r.id)}`} aria-hidden="true">{initials(r.owner_name)}</span>
+                  <span className="who-text"><Link className="owner-link" to={`/n/${networkId}/members/${r.id}`}>{r.owner_name}</Link><span className="sub">{r.branch || 'No branch'}</span></span></span></td>
+                <td className="nowrap">{r.number ? <span className="mono">{r.number}</span> : <span className="muted" aria-label="None">—</span>}</td>
+                <td><span className={`badge badge-${r.state}`}>{STATE[r.state]}</span>
+                  {r.state === 'invited' && <span className="sub">{`Invited ${daysAgo(r.last_invited_at).toLowerCase()}${r.reminders_sent ? ` · ${r.reminders_sent === 1 ? '1 reminder' : `${r.reminders_sent} reminders`}` : ''}`}</span>}
+                  {r.number_not_found && <span className="sub">Number not found</span>}{r.state === 'sync_missed' && <span className="sub">Must disconnect and connect again</span>}</td>
+                <td><SyncCell r={r} /></td>
+                <td>{r.state === 'connected' ? <span className={`activity activity-${r.risk}`}><span className="dot" aria-hidden="true" />{daysAgo(r.phone_activity)}</span> : <span className="muted" aria-label="None">—</span>}</td>
+                <td>{r.risk !== 'none' && r.state === 'connected' ? <><span className={`badge badge-${r.risk}`}>{r.risk === 'critical' ? 'Critical' : 'At risk'}</span>
+                  {r.at_risk_email_at && <span className="sub">Owner emailed {timeText(r.at_risk_email_at)}</span>}</> : <span className="muted" aria-label="None">—</span>}</td>
+                <td className="row-go" aria-hidden="true"><Icon name="chevron" size={16} /></td>
+              </tr>))}</tbody></table></div>)}
+        <p className="note panel-note"><Icon name="alert" />Risk is an estimate: 3Dolphins sees messages sent from the phone, not whether the app was opened.</p>
       </section>
       {adding && <AddMember networkId={networkId} onClose={() => setAdding(false)} onAdded={(owner, id) => {
         setAdding(false); toast(`${owner} added and invited.`); reload(); if (showLinks) setAdded({ owner, id }); }} />}
@@ -156,7 +170,7 @@ export function Member() {
   const KIND: Record<string, string> = { 'MSG-01': 'Invitation', 'MSG-05': 'Invitation reminder', 'MSG-08': 'Sync missed', 'MSG-09': 'Open the app', 'MSG-10': 'Reconnect steps', 'MSG-11': 'Follow-up reminder' };
   return (
     <section className="page">
-      <nav className="crumbs"><Link to={`/n/${networkId}/board`}>Board</Link><span aria-hidden="true"> / </span>{m.owner_name}</nav>
+      <nav className="crumbs"><Link to={`/n/${networkId}/board`}>Members</Link><span aria-hidden="true"> / </span>{m.owner_name}</nav>
       <header className="page-header">
         <div className="who who-lg"><span className="avatar" aria-hidden="true">{m.owner_name[0]}</span>
           <div><h1 className="h1">{m.owner_name}</h1><p className="muted"><span className={`badge badge-${m.state}`}>{STATE[m.state]}</span> {m.number && <span className="nowrap">{m.number}</span>}{m.branch && ` · ${m.branch}`} · {m.owner_email}</p></div></div>

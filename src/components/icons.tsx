@@ -26,10 +26,28 @@ const paths: Record<string, React.ReactNode> = {
   history: <><path d="M2.8 8a5.2 5.2 0 1 0 1.5-3.7L2.5 6" {...P} /><path d="M2.5 3v3h3M8 5.2V8l2 1.2" {...P} /></>,
   send: <><path d="M14 2 7.2 8.8" {...P} /><path d="M14 2 9.6 14l-2.4-5.2L2 6.4 14 2Z" {...P} /></>,
   chevron: <path d="m4.5 6.5 3.5 3.5 3.5-3.5" {...P} />,
+  bell: <><path d="M4 11.5V7.2a4 4 0 0 1 8 0v4.3l1 1.2H3l1-1.2Z" {...P} /><path d="M6.6 14a1.5 1.5 0 0 0 2.8 0" {...P} /></>,
   tick: <path d="m3.8 8.4 2.7 2.7 5.7-6" {...P} />,
   filter: <path d="M2.5 3.5h11l-4.2 5v4l-2.6 1.2V8.5L2.5 3.5Z" {...P} />,
   inbox: <><path d="M2.5 9.5 4.3 3.8a1 1 0 0 1 1-.8h5.4a1 1 0 0 1 1 .8l1.8 5.7v3a1 1 0 0 1-1 1H3.5a1 1 0 0 1-1-1v-3Z" {...P} /><path d="M2.5 9.5h3l1 1.5h3l1-1.5h3" {...P} /></>,
   swap: <path d="M4.5 3 2.5 5l2 2M2.5 5h9M11.5 13l2-2-2-2M13.5 11h-9" {...P} />,
+  // Commerce
+  tag: <><path d="M2.5 3.5v4l6 6 5-5-6-6h-4a1 1 0 0 0-1 1Z" {...P} /><circle cx="5.5" cy="5.5" r="1" {...P} /></>,
+  box: <><path d="M2.5 5 8 2.5 13.5 5v6L8 13.5 2.5 11V5Z" {...P} /><path d="M2.5 5 8 7.5 13.5 5M8 7.5v6" {...P} /></>,
+  upload: <><path d="M8 10.5V3M5 6l3-3 3 3" {...P} /><path d="M3 12.5h10" {...P} /></>,
+  refresh: <><path d="M13 3.5v3h-3" {...P} /><path d="M12.6 6.5A5 5 0 1 0 13 9" {...P} /></>,
+  cart: <><path d="M2 2.5h1.8l1.5 7.5h7l1.2-5.5H4.4" {...P} /><circle cx="6" cy="12.8" r="1" {...P} /><circle cx="11.5" cy="12.8" r="1" {...P} /></>,
+  plug: <><path d="M6 2.5v3M10 2.5v3M4.5 5.5h7v2a3.5 3.5 0 0 1-7 0v-2Z" {...P} /><path d="M8 11v2.5" {...P} /></>,
+  search: <><circle cx="7" cy="7" r="4.2" {...P} /><path d="m10.2 10.2 3.3 3.3" {...P} /></>,
+  edit: <><path d="M10.5 2.8 13.2 5.5 6 12.7 2.8 13.2 3.3 10l7.2-7.2Z" {...P} /></>,
+  archive: <><rect x="2" y="3" width="12" height="3" rx="0.8" {...P} /><path d="M3 6v6.5a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V6M6.5 8.5h3" {...P} /></>,
+  x: <path d="m4 4 8 8M12 4l-8 8" {...P} />,
+  grid: <><rect x="2.5" y="2.5" width="11" height="11" rx="1.5" {...P} /><path d="M2.5 6.5h11M6.5 6.5v7" {...P} /></>,
+  wa: <><path d="M3 13.2 3.8 10.6A5.5 5.5 0 1 1 6 12.6L3 13.2Z" {...P} /><path d="M6.2 6.2c.2 1.5 1.4 2.9 3 3.4l.8-.8 1.1.5" {...P} /></>,
+  msgr: <><path d="M8 2.2c3.3 0 5.8 2.4 5.8 5.4S11.3 13 8 13c-.6 0-1.2-.1-1.7-.2L3.8 14v-2.4A5.3 5.3 0 0 1 2.2 7.6C2.2 4.6 4.7 2.2 8 2.2Z" {...P} /><path d="m4.8 9.2 2.2-2.3 1.6 1.4 2.6-2.2" {...P} /></>,
+  ig: <><rect x="2.5" y="2.5" width="11" height="11" rx="3.2" {...P} /><circle cx="8" cy="8" r="2.6" {...P} /><path d="M11.2 4.8h.01" {...P} /></>,
+  bolt: <path d="M8.8 2 3.8 9h4l-.6 5 5-7h-4l.6-5Z" {...P} />,
+  flask: <><path d="M6 2.5h4M6.8 2.5v4L3.2 12.3a.8.8 0 0 0 .7 1.2h8.2a.8.8 0 0 0 .7-1.2L9.2 6.5v-4" {...P} /><path d="M4.8 10h6.4" {...P} /></>,
 };
 export type IconName = keyof typeof paths;
 export const Icon = ({ name, size = 16 }: { name: IconName; size?: number }) => <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true" className="icon">{paths[name]}</svg>;
