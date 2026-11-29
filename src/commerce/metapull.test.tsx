@@ -10,7 +10,7 @@ const { Catalogs } = await import('./Catalogs');
 
 const json = (status: number, body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
 const item = (sku: string, title: string) => ({ sku, title, description: '', price: '98000', currency: 'IDR', availability: 'in stock', condition: 'new', brand: 'Denso', category: 'Filters', link: '', imageUrl: '' });
-const CATALOGS = { business: { id: 'b1', name: 'InMotion Indonesia' }, rows: [{ id: 'm-parts', name: 'Real spare parts', vertical: 'commerce', productCount: 2 }, { id: 'm-empty', name: 'Empty one', vertical: 'commerce', productCount: 0 }] };
+const CATALOGS = { business: { id: 'b1', name: 'InMotion Indonesia' }, rows: [{ id: 'm-parts', name: 'Real spare parts', vertical: 'commerce', productCount: 2 }, { id: 'm-empty', name: 'Empty one', vertical: 'commerce', productCount: 0 }, { id: 'm-shared', name: 'new_product_catalog', vertical: 'commerce', productCount: 1, sharedBy: 'Movon Digital House' }] };
 const PRODUCTS: Record<string, ReturnType<typeof item>[]> = { 'm-parts': [item('FLT-AIR-AV', 'Air filter Avanza'), item('SPK-IRD-K16', 'Iridium spark plug')], 'm-empty': [] };
 const posts: { url: string; body: unknown }[] = [];
 const stubMeta = (createFails = false) => vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
@@ -38,6 +38,7 @@ describe('Catalog API source: real Meta catalogs through the service', () => {
     expect(await screen.findByText('Real spare parts')).toBeTruthy();
     expect(screen.getByText('Step 3 of 3 · Catalogs InMotion Indonesia can reach on Meta')).toBeTruthy();
     expect(screen.getByText('2 items · id m-parts')).toBeTruthy();
+    expect(screen.getByText('Shared by Movon Digital House · 1 item · id m-shared')).toBeTruthy(); // shared with the business as a partner
     expect(screen.queryByText('Prima Lubricants (old)')).toBeNull();
     fireEvent.click(screen.getByText('Real spare parts'));
     fireEvent.click(screen.getByRole('button', { name: 'Connect and import' }));

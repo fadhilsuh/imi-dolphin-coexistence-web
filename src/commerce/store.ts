@@ -474,7 +474,8 @@ function makeActions(networkId: string, actor: string) {
 
 /** A catalog the business can reach on Meta, and one of its items: GET /api/console/networks/:id/commerce/meta-catalogs[/:id/products]
  *  (lib/coex/commerce.js on the service, real Meta reads). */
-export interface MetaCatalog { id: string; name: string; vertical: string | null; productCount: number }
+/** `sharedBy`: the owner's name when another business shared the catalog with this one as a partner; null when owned. */
+export interface MetaCatalog { id: string; name: string; vertical: string | null; productCount: number; sharedBy?: string | null }
 export interface MetaProduct { sku: string; title: string; description: string; price: string; currency: string | null; availability: string; condition: string; brand: string; category: string; link: string; imageUrl: string }
 const metaBase = (networkId: string) => `/api/console/networks/${networkId}/commerce/meta-catalogs`;
 export const listMetaCatalogs = (networkId: string) => api<{ business: { id: string; name: string | null }; rows: MetaCatalog[] }>('GET', metaBase(networkId));

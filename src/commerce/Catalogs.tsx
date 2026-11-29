@@ -132,7 +132,7 @@ function NewCatalog({ onClose, onDone }: { onClose: () => void; onDone: (id: str
       : !meta.rows.length ? <p className="muted">There are no catalogs on Meta yet. Create one in Commerce Manager, or choose another source.</p>
       : <div className="stack-s" role="radiogroup" aria-label="Meta catalog">{meta.rows.map((mc) => { const used = usedMeta.get(mc.id);
       return <label key={mc.id} className={`pick-row${metaId === mc.id ? ' is-on' : ''}${used ? ' is-off' : ''}`}><input type="radio" name="mc" disabled={!!used} checked={metaId === mc.id} onChange={() => setMetaId(mc.id)} />
-        <span><b>{mc.name}</b><span className="sub">{used ? `Already used by “${used}”` : `${plural(mc.productCount, 'item')} · id ${mc.id}`}</span></span></label>; })}</div>}
+        <span><b>{mc.name}</b><span className="sub">{used ? `Already used by “${used}”` : `${mc.sharedBy ? `Shared by ${mc.sharedBy} · ` : ''}${plural(mc.productCount, 'item')} · id ${mc.id}`}</span></span></label>; })}</div>}
     <p className="hint">Products are imported into 3Dolphins and keep their source. Pull again any time to bring in new items.</p>
     {error && <p className="field-error" role="alert">{error}</p>}
     <div className="row-end"><button type="button" className="btn btn-secondary" onClick={() => setStep(2)}><Icon name="back" />Back</button><button className="btn btn-primary" disabled={!metaId || busy} aria-busy={busy || undefined} onClick={create}>Connect and import</button></div>
