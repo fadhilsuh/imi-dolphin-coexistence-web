@@ -6,7 +6,7 @@ import { Select } from '../components/Select';
 import { Dialog } from '../shell/Shell';
 import { useNet, useTitle, useToast } from '../coex/common';
 import { checkCatalog, readiness } from './quality';
-import { CommerceError, listMetaCatalogs, listMetaProducts, metaFailure, useCommerce, type MetaCatalog } from './store';
+import { CommerceError, createMetaCatalog, listMetaCatalogs, listMetaProducts, metaFailure, useCommerce, type MetaCatalog } from './store';
 import type { Channel, Source } from './types';
 import { SOURCE_LABEL } from './types';
 import { ago, ChannelMark, plural, Score } from './ui';
@@ -84,7 +84,12 @@ function NewCatalog({ onClose, onDone }: { onClose: () => void; onDone: (id: str
         const c = await createCatalog({ name, currency, source, metaCatalogId: mc.id, metaCatalogName: mc.name, items }); onDone(c.id);
       }
       else if (source === 'mbe') { const c = await createCatalog({ name, currency, source, metaCatalogId: String(61580000000 + Math.floor(Math.random() * 1e6)), metaCatalogName: `${name} (Meta Business Extension)` }); onDone(c.id, 'add'); }
-      else { const c = await createCatalog({ name, currency, source }); onDone(c.id, source === 'file' ? 'import' : 'add'); }
+      else {
+        // Added by hand or from a file: the catalog is created on Meta first, then here with that Meta catalog.
+        if (db.catalogs.some((c) => c.status === 'active' && c.name.trim().toLowerCase() === name.trim().toLowerCase())) throw new CommerceError('name_taken', 'A catalog with this name already exists.');
+        let mc; try { mc = await createMetaCatalog(networkId, name.trim()); } catch (e) { throw metaFailure(e); }
+        const c = await createCatalog({ name, currency, source, metaCatalogId: mc.id, metaCatalogName: mc.name }); onDone(c.id, source === 'file' ? 'import' : 'add');
+      }
     } catch (e) { setError(e instanceof CommerceError ? e.message : 'Something went wrong. Try again.'); setBusy(false); }
   };
   if (step === 1) return <Dialog title="New catalog" onClose={onClose}><form className="stack" onSubmit={(e) => { e.preventDefault(); if (!name.trim()) return setError('Give the catalog a name.'); setError(null); setStep(2); }}>
@@ -106,6 +111,7 @@ function NewCatalog({ onClose, onDone }: { onClose: () => void; onDone: (id: str
       </button>; })}</div>
     {!db.connection.mbeEligible && <p className="note"><Icon name="flask" />Test control: <button className="btn-link" onClick={() => demo.mbe(true)}>pretend Meta approved 3Dolphins for Meta Business Extension</button></p>}
     <p className="hint">A catalog has one primary source, so updates never conflict. You can change it later with a confirmation.</p>
+    {(source === 'manual' || source === 'file') && <p className="hint">The catalog is also created on Meta, as an e-commerce catalog, so it can be connected to WhatsApp.</p>}
     {error && <p className="field-error" role="alert">{error}</p>}
     <div className="row-end"><button type="button" className="btn btn-secondary" onClick={() => setStep(1)}><Icon name="back" />Back</button>
       {source === 'manual' || source === 'file' ? <button className="btn btn-primary" disabled={busy} aria-busy={busy || undefined} onClick={create}>{source === 'file' ? 'Create and upload a file' : 'Create and add products'}</button>

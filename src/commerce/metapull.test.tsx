@@ -12,13 +12,19 @@ const json = (status: number, body: unknown) => Promise.resolve(new Response(JSO
 const item = (sku: string, title: string) => ({ sku, title, description: '', price: '98000', currency: 'IDR', availability: 'in stock', condition: 'new', brand: 'Denso', category: 'Filters', link: '', imageUrl: '' });
 const CATALOGS = { business: { id: 'b1', name: 'InMotion Indonesia' }, rows: [{ id: 'm-parts', name: 'Real spare parts', vertical: 'commerce', productCount: 2 }, { id: 'm-empty', name: 'Empty one', vertical: 'commerce', productCount: 0 }] };
 const PRODUCTS: Record<string, ReturnType<typeof item>[]> = { 'm-parts': [item('FLT-AIR-AV', 'Air filter Avanza'), item('SPK-IRD-K16', 'Iridium spark plug')], 'm-empty': [] };
-const stubMeta = () => vi.stubGlobal('fetch', vi.fn((url: string) => {
+const posts: { url: string; body: unknown }[] = [];
+const stubMeta = (createFails = false) => vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+  if (init?.method === 'POST' && url.endsWith('/meta-catalogs')) {
+    posts.push({ url, body: JSON.parse(String(init.body)) });
+    return createFails ? json(502, { error: { code: 'meta_error', message: 'The catalog was not created on Meta. Meta said: Invalid parameter' } })
+      : json(201, { id: '61599990001', name: 'Parts Surabaya', vertical: 'commerce', productCount: 0 });
+  }
   const m = /meta-catalogs\/([^/]+)\/products$/.exec(url);
   if (m) return PRODUCTS[m[1]] ? json(200, { catalog: CATALOGS.rows.find((c) => c.id === m[1]), rows: PRODUCTS[m[1]] }) : json(404, { error: { code: 'not_found', message: 'This catalog is not one the business can reach on Meta.' } });
   if (url.endsWith('/meta-catalogs')) return json(200, CATALOGS);
   return json(404, {});
 }));
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); posts.length = 0; });
 
 describe('Catalog API source: real Meta catalogs through the service', () => {
   it('the dialog lists the catalogs Meta returns, and connecting imports that catalog’s items', async () => {
@@ -51,5 +57,31 @@ describe('Catalog API source: real Meta catalogs through the service', () => {
     await act(async () => { const c = await result.current.createCatalog({ name: 'Gone', currency: 'IDR', source: 'catalog_api', metaCatalogId: 'm-deleted', metaCatalogName: 'Deleted', items: [] });
       await result.current.pull(c.id).catch((e: Error) => { gone = e.message; }); });
     expect(gone).toBe('This catalog is not one the business can reach on Meta.');
+  });
+
+  const startManual = (name: string) => {
+    render(<MemoryRouter initialEntries={['/n/n-meta/commerce/catalogs']}><Routes><Route path="/n/:networkId/commerce/catalogs" element={<Catalogs />} /><Route path="/n/:networkId/commerce/catalogs/:id" element={<p>catalog page</p>} /></Routes></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'New catalog' }));
+    fireEvent.change(screen.getByLabelText('Catalog name'), { target: { value: name } });
+    fireEvent.click(screen.getByRole('button', { name: /Continue/ }));
+    expect(screen.getByText(/also created on Meta, as an e-commerce catalog/)).toBeTruthy(); // "Added manually" is the default source
+    fireEvent.click(screen.getByRole('button', { name: 'Create and add products' }));
+  };
+
+  it('a catalog added by hand is created on Meta first, and keeps that Meta catalog', async () => {
+    stubMeta();
+    startManual('Parts Surabaya');
+    expect(await screen.findByText('catalog page', {}, { timeout: 3000 })).toBeTruthy();
+    expect(posts).toEqual([{ url: '/api/console/networks/n-meta/commerce/meta-catalogs', body: { name: 'Parts Surabaya' } }]);
+    const { result } = renderHook(() => useCommerce('n-meta'));
+    expect(result.current.db.catalogs.find((c) => c.name === 'Parts Surabaya')).toMatchObject({ metaCatalogId: '61599990001', metaCatalogName: 'Parts Surabaya', source: 'manual' });
+  }, 10_000);
+
+  it('when Meta refuses, the dialog says why and no catalog is made here', async () => {
+    stubMeta(true);
+    startManual('Will Fail');
+    expect((await screen.findByRole('alert')).textContent).toBe('The catalog was not created on Meta. Meta said: Invalid parameter');
+    const { result } = renderHook(() => useCommerce('n-meta'));
+    expect(result.current.db.catalogs.some((c) => c.name === 'Will Fail')).toBe(false);
   });
 });

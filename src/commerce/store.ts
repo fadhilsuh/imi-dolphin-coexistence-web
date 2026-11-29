@@ -469,6 +469,8 @@ export interface MetaCatalog { id: string; name: string; vertical: string | null
 export interface MetaProduct { sku: string; title: string; description: string; price: string; currency: string | null; availability: string; condition: string; brand: string; category: string; link: string; imageUrl: string }
 const metaBase = (networkId: string) => `/api/console/networks/${networkId}/commerce/meta-catalogs`;
 export const listMetaCatalogs = (networkId: string) => api<{ business: { id: string; name: string | null }; rows: MetaCatalog[] }>('GET', metaBase(networkId));
+/** "New catalog": create the e-commerce catalog on Meta first (admins), so the console's catalog has its Meta catalog from the start. */
+export const createMetaCatalog = (networkId: string, name: string) => api<MetaCatalog>('POST', metaBase(networkId), { name });
 export const listMetaProducts = (networkId: string, catalogId: string) => api<{ catalog: MetaCatalog; rows: MetaProduct[] }>('GET', `${metaBase(networkId)}/${encodeURIComponent(catalogId)}/products`);
 /** A failed Meta read as a CommerceError the dialogs can show. */
 export const metaFailure = (e: unknown) => new CommerceError('meta_error', e instanceof ApiError && e.message && e.code !== 'internal' ? e.message : 'Meta could not be reached. Try again in a moment.');
