@@ -1,12 +1,12 @@
 // Catalogs (FR-CAT-01 to -06): the list and the "New catalog" flow with its four sources (Figma "Add catalog source").
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Icon, type IconName } from '../components/icons';
 import { Select } from '../components/Select';
 import { Dialog } from '../shell/Shell';
 import { useNet, useTitle, useToast } from '../coex/common';
 import { checkCatalog, readiness } from './quality';
-import { CommerceError, META_CATALOGS, useCommerce } from './store';
+import { CommerceError, listMetaCatalogs, listMetaProducts, metaFailure, useCommerce, type MetaCatalog } from './store';
 import type { Channel, Source } from './types';
 import { SOURCE_LABEL } from './types';
 import { ago, ChannelMark, plural, Score } from './ui';
@@ -71,10 +71,18 @@ function NewCatalog({ onClose, onDone }: { onClose: () => void; onDone: (id: str
   const [source, setSource] = useState<Source>('manual'); const [metaId, setMetaId] = useState(''); const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null);
   const connected = db.connection.status === 'connected';
   const usedMeta = new Map(db.catalogs.filter((c) => c.metaCatalogId && c.status === 'active').map((c) => [c.metaCatalogId!, c.name]));
+  // The catalogs the business can reach on Meta: read from Meta through the service when the Catalog API step opens.
+  const [meta, setMeta] = useState<{ business: { name: string | null }; rows: MetaCatalog[] } | null>(null); const [metaError, setMetaError] = useState<string | null>(null);
+  const loadMeta = useCallback(async () => { setMetaError(null); try { setMeta(await listMetaCatalogs(networkId)); } catch (e) { setMetaError(metaFailure(e).message); } }, [networkId]);
+  useEffect(() => { if (step === 3 && source === 'catalog_api' && !meta) loadMeta(); }, [step, source, meta, loadMeta]);
   const create = async () => {
     setBusy(true); setError(null);
     try {
-      if (source === 'catalog_api') { const mc = META_CATALOGS.find((x) => x.id === metaId)!; const c = await createCatalog({ name, currency, source, metaCatalogId: mc.id, metaCatalogName: mc.name, pull: mc.items.length }); onDone(c.id); }
+      if (source === 'catalog_api') {
+        const mc = meta!.rows.find((x) => x.id === metaId)!;
+        let items; try { items = (await listMetaProducts(networkId, mc.id)).rows; } catch (e) { throw metaFailure(e); }
+        const c = await createCatalog({ name, currency, source, metaCatalogId: mc.id, metaCatalogName: mc.name, items }); onDone(c.id);
+      }
       else if (source === 'mbe') { const c = await createCatalog({ name, currency, source, metaCatalogId: String(61580000000 + Math.floor(Math.random() * 1e6)), metaCatalogName: `${name} (Meta Business Extension)` }); onDone(c.id, 'add'); }
       else { const c = await createCatalog({ name, currency, source }); onDone(c.id, source === 'file' ? 'import' : 'add'); }
     } catch (e) { setError(e instanceof CommerceError ? e.message : 'Something went wrong. Try again.'); setBusy(false); }
@@ -112,10 +120,13 @@ function NewCatalog({ onClose, onDone }: { onClose: () => void; onDone: (id: str
     <div className="row-end"><button type="button" className="btn btn-secondary" onClick={() => setStep(2)}><Icon name="back" />Back</button><button className="btn btn-primary" disabled={busy} aria-busy={busy || undefined} onClick={create}>Finish in Meta</button></div>
   </Dialog>;
   return <Dialog title="Connect a Meta catalog" onClose={onClose}>
-    <p className="step-of">Step 3 of 3 · Catalogs {db.connection.business?.name} can reach on Meta</p>
-    <div className="stack-s" role="radiogroup" aria-label="Meta catalog">{META_CATALOGS.map((mc) => { const used = usedMeta.get(mc.id);
+    <p className="step-of">Step 3 of 3 · Catalogs {meta?.business.name || 'your business'} can reach on Meta</p>
+    {metaError ? <div className="alert alert-danger" role="alert"><strong>{metaError}</strong><button type="button" className="btn btn-secondary" onClick={loadMeta}>Retry</button></div>
+      : !meta ? <div aria-busy="true"><span className="sr-only" role="status">Loading catalogs from Meta</span><div className="skeleton" style={{ height: 120 }} /></div>
+      : !meta.rows.length ? <p className="muted">There are no catalogs on Meta yet. Create one in Commerce Manager, or choose another source.</p>
+      : <div className="stack-s" role="radiogroup" aria-label="Meta catalog">{meta.rows.map((mc) => { const used = usedMeta.get(mc.id);
       return <label key={mc.id} className={`pick-row${metaId === mc.id ? ' is-on' : ''}${used ? ' is-off' : ''}`}><input type="radio" name="mc" disabled={!!used} checked={metaId === mc.id} onChange={() => setMetaId(mc.id)} />
-        <span><b>{mc.name}</b><span className="sub">{used ? `Already used by “${used}”` : `${plural(mc.items.length, 'item')} · id ${mc.id}`}</span></span></label>; })}</div>
+        <span><b>{mc.name}</b><span className="sub">{used ? `Already used by “${used}”` : `${plural(mc.productCount, 'item')} · id ${mc.id}`}</span></span></label>; })}</div>}
     <p className="hint">Products are imported into 3Dolphins and keep their source. Pull again any time to bring in new items.</p>
     {error && <p className="field-error" role="alert">{error}</p>}
     <div className="row-end"><button type="button" className="btn btn-secondary" onClick={() => setStep(2)}><Icon name="back" />Back</button><button className="btn btn-primary" disabled={!metaId || busy} aria-busy={busy || undefined} onClick={create}>Connect and import</button></div>

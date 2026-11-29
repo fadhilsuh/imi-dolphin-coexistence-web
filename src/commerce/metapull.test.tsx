@@ -1,20 +1,55 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from 'vitest';
-import { act, renderHook } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router';
 
 vi.mock('../auth/session', () => ({ useMe: () => ({ me: { account: { name: 'Wulan', email: 'wulan@example.test' } } }), displayName: (m: { account: { name: string } }) => m.account.name }));
-const { META_CATALOGS, useCommerce } = await import('./store');
+vi.mock('../coex/common', async (orig) => ({ ...(await orig<typeof import('../coex/common')>()), useNet: () => ({ networkId: 'n-meta', role: 'admin', network: { name: 'Prima' } }) }));
+const { useCommerce } = await import('./store');
+const { Catalogs } = await import('./Catalogs');
 
-describe('Catalog API: connecting a Meta catalog imports that catalog’s own items', () => {
-  const mc = (name: string) => META_CATALOGS.find((x) => x.name.startsWith(name))!;
-  it.each([['Prima Spare Parts', 'Spare parts'], ['Prima Lubricants', 'Lubricants']])('%s', async (metaName, name) => {
-    const { result } = renderHook(() => useCommerce(`n-pull-${name}`));
-    const m = mc(metaName);
-    let id = '';
-    await act(async () => { id = (await result.current.createCatalog({ name, currency: 'IDR', source: 'catalog_api', metaCatalogId: m.id, metaCatalogName: m.name, pull: m.items.length })).id; });
-    const got = result.current.db.products.filter((p) => p.catalogId === id).map((p) => p.sku);
-    expect(got).toEqual(m.items.map(([sku]) => sku));
-    expect(got.some((s) => s.startsWith('ACC-'))).toBe(false);
-    expect(result.current.db.syncRuns.find((r) => r.catalogId === id)?.detail).toBe(m.items.length ? `${m.items.length} products pulled from Meta catalog “${m.name}”` : 'Nothing new on Meta');
+const json = (status: number, body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
+const item = (sku: string, title: string) => ({ sku, title, description: '', price: '98000', currency: 'IDR', availability: 'in stock', condition: 'new', brand: 'Denso', category: 'Filters', link: '', imageUrl: '' });
+const CATALOGS = { business: { id: 'b1', name: 'InMotion Indonesia' }, rows: [{ id: 'm-parts', name: 'Real spare parts', vertical: 'commerce', productCount: 2 }, { id: 'm-empty', name: 'Empty one', vertical: 'commerce', productCount: 0 }] };
+const PRODUCTS: Record<string, ReturnType<typeof item>[]> = { 'm-parts': [item('FLT-AIR-AV', 'Air filter Avanza'), item('SPK-IRD-K16', 'Iridium spark plug')], 'm-empty': [] };
+const stubMeta = () => vi.stubGlobal('fetch', vi.fn((url: string) => {
+  const m = /meta-catalogs\/([^/]+)\/products$/.exec(url);
+  if (m) return PRODUCTS[m[1]] ? json(200, { catalog: CATALOGS.rows.find((c) => c.id === m[1]), rows: PRODUCTS[m[1]] }) : json(404, { error: { code: 'not_found', message: 'This catalog is not one the business can reach on Meta.' } });
+  if (url.endsWith('/meta-catalogs')) return json(200, CATALOGS);
+  return json(404, {});
+}));
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+describe('Catalog API source: real Meta catalogs through the service', () => {
+  it('the dialog lists the catalogs Meta returns, and connecting imports that catalog’s items', async () => {
+    stubMeta();
+    render(<MemoryRouter initialEntries={['/n/n-meta/commerce/catalogs']}><Routes><Route path="/n/:networkId/commerce/catalogs" element={<Catalogs />} /><Route path="/n/:networkId/commerce/catalogs/:id" element={<p>catalog page</p>} /></Routes></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'New catalog' }));
+    fireEvent.change(screen.getByLabelText('Catalog name'), { target: { value: 'Parts from Meta' } });
+    fireEvent.click(screen.getByRole('button', { name: /Continue/ }));
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Catalog source' })).getByText('Catalog API'));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(await screen.findByText('Real spare parts')).toBeTruthy();
+    expect(screen.getByText('Step 3 of 3 · Catalogs InMotion Indonesia can reach on Meta')).toBeTruthy();
+    expect(screen.getByText('2 items · id m-parts')).toBeTruthy();
+    expect(screen.queryByText('Prima Lubricants (old)')).toBeNull();
+    fireEvent.click(screen.getByText('Real spare parts'));
+    fireEvent.click(screen.getByRole('button', { name: 'Connect and import' }));
+    expect(await screen.findByText('catalog page', {}, { timeout: 3000 })).toBeTruthy();
   }, 10_000);
+
+  it('Pull from Meta brings in only items 3Dolphins does not have yet, and reports a catalog Meta no longer has', async () => {
+    stubMeta();
+    const { result } = renderHook(() => useCommerce('n-meta-pull'));
+    let id = '';
+    await act(async () => { id = (await result.current.createCatalog({ name: 'Parts', currency: 'IDR', source: 'catalog_api', metaCatalogId: 'm-parts', metaCatalogName: 'Real spare parts', items: [PRODUCTS['m-parts'][0]] })).id; });
+    expect(result.current.db.products.filter((p) => p.catalogId === id).map((p) => p.sku)).toEqual(['FLT-AIR-AV']);
+    let n = 0; await act(async () => { n = await result.current.pull(id); });
+    expect(n).toBe(1);
+    expect(result.current.db.products.filter((p) => p.catalogId === id).map((p) => p.sku)).toEqual(['FLT-AIR-AV', 'SPK-IRD-K16']);
+    let gone = '';
+    await act(async () => { const c = await result.current.createCatalog({ name: 'Gone', currency: 'IDR', source: 'catalog_api', metaCatalogId: 'm-deleted', metaCatalogName: 'Deleted', items: [] });
+      await result.current.pull(c.id).catch((e: Error) => { gone = e.message; }); });
+    expect(gone).toBe('This catalog is not one the business can reach on Meta.');
+  });
 });
