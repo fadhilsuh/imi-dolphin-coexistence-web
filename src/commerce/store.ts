@@ -147,7 +147,16 @@ function makeActions(networkId: string, actor: string) {
         return c;
       });
     },
-    async renameCatalog(id: string, name: string) { await wait(300); m((db) => { const c = catalogOf(db, id); audit(db, actor, 'Renamed catalog', `${c.name} → ${name}`); c.name = name.trim(); }); },
+    /** The name in 3Dolphins only; the Meta catalog keeps its own name. */
+    async renameCatalog(id: string, name: string) {
+      const clean = name.trim();
+      if (!clean) throw new CommerceError('name_required', 'Give the catalog a name.');
+      if (clean.length > 80) throw new CommerceError('name_too_long', 'Use at most 80 characters.');
+      await wait(300);
+      m((db) => { const c = catalogOf(db, id); if (c.name === clean) return;
+        if (db.catalogs.some((x) => x.id !== id && x.status === 'active' && x.name.trim().toLowerCase() === clean.toLowerCase())) throw new CommerceError('name_taken', 'A catalog with this name already exists.');
+        audit(db, actor, 'Renamed catalog', `${c.name} → ${clean}`); c.name = clean; });
+    },
     async archiveCatalog(id: string) {
       await wait(400);
       m((db) => { const c = catalogOf(db, id);

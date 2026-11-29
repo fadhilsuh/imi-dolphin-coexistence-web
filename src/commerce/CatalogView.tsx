@@ -29,7 +29,7 @@ export function CatalogView() {
   const set = (k: string, v: string) => setMany({ [k]: v });
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [publishing, setPublishing] = useState<string[] | null | false>(false);
-  const [bulk, setBulk] = useState(false); const [stock, setStock] = useState(false); const [menu, setMenu] = useState(false); const [sourceDlg, setSourceDlg] = useState(false); const [busy, setBusy] = useState<string | null>(null);
+  const [bulk, setBulk] = useState(false); const [stock, setStock] = useState(false); const [menu, setMenu] = useState(false); const [sourceDlg, setSourceDlg] = useState(false); const [renaming, setRenaming] = useState(false); const [busy, setBusy] = useState<string | null>(null);
   const { toast, node } = useToast();
   const products = useMemo(() => db.products.filter((p) => p.catalogId === catalogId), [db.products, catalogId]);
   const checked = useMemo(() => checkCatalog(products, c?.currency || 'IDR'), [products, c?.currency]);
@@ -58,7 +58,9 @@ export function CatalogView() {
   return <section className="page">
     <nav className="crumbs" aria-label="Breadcrumb"><Link to={`/n/${networkId}/commerce/catalogs`}><Icon name="back" />Catalogs</Link></nav>
     <header className="page-header">
-      <div><div className="row"><h1 className="h1">{c.name}</h1>{c.status === 'archived' && <span className="badge">Archived</span>}</div>
+      <div><div className="row"><h1 className="h1">{c.name}</h1>
+        {admin && c.status === 'active' && <button className="icon-btn" aria-label="Rename catalog" title="Rename" onClick={() => setRenaming(true)}><Icon name="edit" size={16} /></button>}
+        {c.status === 'archived' && <span className="badge">Archived</span>}</div>
         <p className="muted row"><span className="src-inline"><Icon name={SOURCE_ICON[c.source]} size={14} />{SOURCE_LABEL[c.source]}</span>· {c.currency}
           · {c.metaCatalogId ? <span>Meta catalog <span className="mono">{c.metaCatalogId}</span></span> : 'Not on Meta yet'} · Last sync {ago(c.lastSyncAt).toLowerCase()}</p></div>
       {admin && c.status === 'active' && <div className="row">
@@ -70,6 +72,7 @@ export function CatalogView() {
         <button className="btn btn-primary" disabled={!r.ready} onClick={() => setPublishing(null)}><Icon name="send" />Publish to Meta</button>
         <span className="more"><button className="icon-btn" aria-label="More catalog actions" aria-expanded={menu} onClick={() => setMenu(!menu)}>⋯</button>
           {menu && <div className="menu menu-down" role="menu">
+            <button role="menuitem" className="menu-item" onClick={() => { setMenu(false); setRenaming(true); }}><Icon name="edit" />Rename catalog</button>
             <button role="menuitem" className="menu-item" onClick={() => { setMenu(false); setSourceDlg(true); }}><Icon name="swap" />Change source</button>
             <button role="menuitem" className="menu-item btn-danger" onClick={() => { setMenu(false); run('arch', async () => { await cm.archiveCatalog(c.id); return 'Catalog archived.'; }); }}><Icon name="archive" />Archive catalog</button>
           </div>}</span>
@@ -162,6 +165,8 @@ export function CatalogView() {
     {publishing !== false && <PublishDialog catalogId={c.id} ids={publishing} onClose={() => setPublishing(false)} onDone={(t) => { setPublishing(false); setSel(new Set()); toast(t); }} />}
     {stock && <StockDialog catalogId={c.id} ids={[...sel]} onClose={() => setStock(false)} onDone={(t) => { setStock(false); setSel(new Set()); toast(t); }} />}
     {bulk && <BulkEdit ids={[...sel]} onClose={() => setBulk(false)} onDone={(n) => { setBulk(false); setSel(new Set()); toast(`${plural(n, 'product')} updated. Sync to send the change to Meta.`); }} />}
+    {renaming && <RenameCatalog current={c.name} metaName={c.metaCatalogName} onClose={() => setRenaming(false)}
+      onSave={async (v) => { await cm.renameCatalog(c.id, v); setRenaming(false); toast(`Renamed to “${v.trim()}”.`); }} />}
     {sourceDlg && <ChangeSource current={c.source} onClose={() => setSourceDlg(false)} onSave={async (s) => { await cm.changeSource(c.id, s); setSourceDlg(false); toast(`Primary source is now ${SOURCE_LABEL[s]}.`); }} />}
     {editing && <ProductEditor catalog={c} product={editProduct} readOnly={!admin} onClose={() => set('edit', '')} onSaved={(t) => { set('edit', ''); toast(t); }} />}
     {q.get('import') && admin && <ImportWizard catalog={c} onClose={() => set('import', '')} onDone={(t) => { set('import', ''); toast(t); }} />}
@@ -244,5 +249,22 @@ function StockDialog({ catalogId, ids, onClose, onDone }: { catalogId: string; i
     <p className="hint">{changed.length ? `${plural(changed.length, 'change')}: ${onMeta} go to Meta now, ${changed.length - onMeta} stay in 3Dolphins until published.` : 'No changes yet.'}</p>
     {error && <p className="field-error" role="alert">{error}</p>}
     <div className="row-end"><button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button><button className="btn btn-primary" disabled={busy} aria-busy={busy || undefined}>{busy ? <><span className="spinner" />Sending</> : 'Update stock'}</button></div>
+  </form></Dialog>;
+}
+
+/** Rename a catalog in 3Dolphins. The Meta catalog keeps its own name. */
+function RenameCatalog({ current, metaName, onClose, onSave }: { current: string; metaName: string | null; onClose: () => void; onSave: (v: string) => Promise<void> }) {
+  const [v, setV] = useState(current); const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null);
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault(); if (!v.trim()) return setError('Give the catalog a name.');
+    setBusy(true); setError(null);
+    try { await onSave(v); } catch (err) { setError(err instanceof CommerceError ? err.message : 'Not saved. Try again.'); setBusy(false); }
+  };
+  return <Dialog title="Rename catalog" onClose={onClose}><form className="stack" onSubmit={save}>
+    <div className="field"><label htmlFor="rc-name">Catalog name</label><input id="rc-name" value={v} onChange={(e) => setV(e.target.value)} maxLength={80} autoFocus />
+      {metaName && <p className="hint">Only the name in 3Dolphins changes. On Meta it stays “{metaName}”.</p>}</div>
+    {error && <p className="field-error" role="alert">{error}</p>}
+    <div className="row-end"><button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
+      <button className="btn btn-primary" disabled={busy || v.trim() === current} aria-busy={busy || undefined}>Save</button></div>
   </form></Dialog>;
 }
