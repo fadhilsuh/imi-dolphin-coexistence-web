@@ -17,7 +17,9 @@ const NumberLabel = ({ m }: { m: { owner: string; branch?: string | null; kind?:
   {m.kind === 'channel' ? <WhatsAppMark size={13} variant="glyph" /> : <Icon name="phone" size={13} />}{m.owner}{m.branch && ` · ${m.branch}`}</span>;
 const NUMBERS: [string, string][] = [['', 'All numbers'], ['app', 'Members’ phones'], ['api', 'Business API']];
 
-interface ConvRow { id: string; customer: string; latestAt: string; latestFrom: string; holder: string; holdUntil: string | null; member: { id: string; owner: string; branch: string | null; kind?: 'member' | 'channel' }; waitingSince: string | null }
+interface ConvRow { id: string; customer: string; customerName?: string | null; latestAt: string; latestFrom: string; holder: string; holdUntil: string | null; member: { id: string; owner: string; branch: string | null; kind?: 'member' | 'channel' }; waitingSince: string | null }
+/** Up to two initials of the customer's WhatsApp name, for the list avatar. */
+const initialsOf = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => [...w][0]).join('').toUpperCase();
 const FROM: Record<string, string> = { customer: 'Customer', phone: 'Sent from phone', platform: 'Sent from platform', console: 'Sent from the console' };
 /** The holder as a small badge (MSG-47 words). */
 export const HolderBadge = ({ h, until }: { h: string; until: string | null }) => h === 'none'
@@ -75,8 +77,9 @@ export function Conversations() {
           <div className="table-wrap"><table className="table table-flat conv-table">
             <thead><tr><th>Customer</th><th>Latest message</th><th>Holder</th><th>Unanswered</th><th><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>{rows.map((r) => <tr key={r.id} className={`row-click${r.waitingSince ? ' row-waiting' : ''}`} onClick={() => setOpening(r)}>
-              <td><span className="who"><span className="avatar conv-avatar" aria-hidden="true"><Icon name="user" /></span>
-                <span><code className="masked">{r.customer}</code><span className="sub"><NumberLabel m={r.member} /></span></span></span></td>
+              <td><span className="who"><span className="avatar conv-avatar" aria-hidden="true">{r.customerName ? initialsOf(r.customerName) : <Icon name="user" />}</span>
+                <span>{r.customerName ? <span className="conv-name"><b>{r.customerName}</b><code className="masked">{r.customer}</code></span> : <code className="masked">{r.customer}</code>}
+                  <span className="sub"><NumberLabel m={r.member} /></span></span></span></td>
               <td><span className="block nowrap">{timeText(r.latestAt)}</span><span className={`src src-${r.latestFrom} sub`}>{FROM[r.latestFrom]}</span></td>
               <td><HolderBadge h={r.holder} until={r.holdUntil} /></td>
               <td>{r.waitingSince ? <span className="wait-chip"><Icon name="clock" />{durationText((Date.now() - new Date(r.waitingSince).getTime()) / 1000)}</span> : <span className="muted">No</span>}</td>

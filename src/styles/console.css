@@ -422,6 +422,10 @@ input::placeholder, textarea::placeholder { color: var(--text-muted); }
 .conv-avatar { background: var(--bg-accent-soft); color: var(--text-accent); width: 36px; height: 36px; }
 .who-lg .conv-avatar { width: 44px; height: 44px; }
 .conv-table .masked { font-size: 15px; background: transparent; padding: 0; font-weight: 500; color: var(--text-default); }
+/* With the customer's WhatsApp name (when the privacy setting allows it), the last 4 digits follow it in muted type. */
+.conv-name { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; } .conv-name b { font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conv-table .conv-name .masked { color: var(--text-muted); font-weight: 400; font-size: 13px; }
+.conv-avatar { font-size: 13px; font-weight: 600; }
 .conv-table .sub { margin-top: 2px; }
 .wait-chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: var(--radius-full); background: var(--bg-warning-soft); color: var(--text-warning); font-size: 14px; font-weight: 500; white-space: nowrap; }
 .row-actions { display: flex; gap: 8px; justify-content: flex-end; align-items: center; }
