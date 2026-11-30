@@ -285,3 +285,15 @@ button.fig-btn:hover { background: var(--bg-subtle); }
   .feed-sched { grid-template-columns: 1fr; } .feed-sched dt { margin-top: 4px; }
   .diag-figs { grid-template-columns: 1fr; }
 }
+
+/* Orders in a thread (commerce/Orders.tsx) */
+.order-card { min-width: 240px; max-width: 360px; display: flex; flex-direction: column; gap: 8px; }
+.order-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.order-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.order-lines li { display: flex; justify-content: space-between; gap: 12px; }
+.order-name { display: flex; flex-direction: column; min-width: 0; }
+.order-amount { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.order-total { display: flex; justify-content: space-between; border-top: 1px solid var(--border-subtle); padding-top: 6px; }
+.order-note { color: var(--text-muted); font-style: italic; }
+.order-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.chat-referred { display: flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: 13px; margin-bottom: 4px !important; }

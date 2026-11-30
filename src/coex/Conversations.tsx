@@ -10,6 +10,7 @@ import { StatCard } from '../components/ui/stat-card-clean';
 import { Icon } from '../components/icons';
 import { Select } from '../components/Select';
 import { ChatCatalogBlock, ShareFromMeta } from '../commerce/ShareFromMeta';
+import { OrderCard, ReferredProduct, type ThreadOrder } from '../commerce/Orders';
 import { WhatsAppMark } from '../components/WhatsAppMark';
 
 /** Which number a conversation is on: a member's phone (Business app) or one of the network's Business API numbers. */
@@ -129,7 +130,8 @@ export function AccessDialog({ networkId, network, conversationId, onClose, onOp
   </form></Dialog>;
 }
 
-interface Item { kind: 'message' | 'held'; at: string; source?: string; label?: string; text?: string | null; caption?: string | null; type?: string; imported?: boolean; holder?: string }
+interface Item { kind: 'message' | 'held'; at: string; source?: string; label?: string; text?: string | null; caption?: string | null; type?: string; imported?: boolean; holder?: string;
+  order?: ThreadOrder | null; referredProduct?: { catalogId: string | null; sku: string } | null }
 interface Thread { conversation: { id: string; customerNumber: string | null; customerLast4: string; customerName: string | null; holder: string; holdUntil: string | null; ownerLastPhoneAt: string | null; member: { owner: string; state: string; kind?: 'member' | 'channel' } };
   window: { open: boolean; endsAt: string | null }; access: { endsAt: string }; replies: { on: boolean; takeovers: boolean; sendRule: boolean }; items: Item[] }
 
@@ -187,7 +189,9 @@ export function ConversationView() {
     rows.push(<li key={i} className={`chat-msg chat-${it.source}${showLabel ? ' is-first' : ''}`}>
       {showLabel && <span className="chat-label">{label}</span>}
       <div className="chat-bubble">
-        {it.type === 'text' || (it.type === 'interactive' && (it.text || it.caption)) ? (it.text && <p>{it.text}</p>)
+        {it.referredProduct && <ReferredProduct p={it.referredProduct} />}
+        {it.type === 'order' && it.order ? <OrderCard order={it.order} onChanged={reload} />
+          : it.type === 'text' || (it.type === 'interactive' && (it.text || it.caption)) ? (it.text && <p>{it.text}</p>)
           : <p className="chat-file"><Icon name={it.type === 'unsupported' ? 'alert' : 'download'} size={14} />{it.type === 'unsupported' ? 'Message type not supported' : `${it.type} · file not shown`}</p>}
         {it.caption && <p className={`chat-caption${it.type === 'interactive' ? ' chat-product' : ''}`}>{it.type === 'interactive' && <Icon name="tag" size={12} />}{it.caption}</p>}
         <time className="chat-time" dateTime={it.at}>{clock(it.at)}</time></div></li>);

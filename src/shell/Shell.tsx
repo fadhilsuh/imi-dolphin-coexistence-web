@@ -15,7 +15,7 @@ const GROUPS: [string, Item[]][] = [
   ['Inbox', [['conversations', 'Conversations', 'chat'], ['follow-up', 'Follow-up', 'clock']]],
   ['Insights', [['dashboard', 'Dashboard', 'chart'], ['access-log', 'Access log', 'shield']]],
   // 3Dolphins Commerce: catalogs from Meta (BRD v0.2 Quality Catalog). Products are shared from a Business API chat.
-  ['Commerce', [['commerce', 'Overview', 'grid'], ['commerce/catalogs', 'Catalogs', 'box'], ['commerce/meta-business', 'Meta business', 'plug']]],
+  ['Commerce', [['commerce', 'Overview', 'grid'], ['commerce/catalogs', 'Catalogs', 'box'], ['commerce/orders', 'Orders', 'cart'], ['commerce/meta-business', 'Meta business', 'plug']]],
 ];
 
 /** Where the page sits in the navigation ("Inbox / Conversations"), from the longest matching item; Settings stands alone. */
