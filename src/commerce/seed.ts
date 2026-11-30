@@ -1,11 +1,11 @@
-// Demo data for the commerce concept: an automotive parts tenant (BRD §10: parts are standard products with custom attributes such as
-// part number and fitment). Times are relative to "now" so the messaging windows always show a mix of open and closed.
+// TEST FIXTURE ONLY: sample data for the unit tests (an automotive parts tenant; BRD §10: parts are standard products with custom
+// attributes such as part number and fitment). The console never loads it; it starts empty (store.ts emptyDb).
 import { metaItemErrors } from './diagnostics';
 import { nextRun } from './feeds';
 import type { BatchSession, Catalog, CheckoutSession, CommerceDb, Conversation, FeedUpload, Product, ProductFeed, ProductMessage, StatusEvent } from './types';
 
 const H = 3600_000, D = 24 * H;
-/** Bump when the data shape changes: a browser holding an older version starts from this seed again. */
+/** The fixture's data version (store.ts DATA_VERSION is the console's). */
 export const SEED_VERSION = 2;
 
 export function seed(now = Date.now()): CommerceDb {

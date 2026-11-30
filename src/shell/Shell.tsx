@@ -14,9 +14,8 @@ const GROUPS: [string, Item[]][] = [
   ['Network', [['board', 'Members', 'board']]],
   ['Inbox', [['conversations', 'Conversations', 'chat'], ['follow-up', 'Follow-up', 'clock']]],
   ['Insights', [['dashboard', 'Dashboard', 'chart'], ['access-log', 'Access log', 'shield']]],
-  // 3Dolphins Commerce concept (BRD v0.2): Quality Catalog, Product Messaging, Partner Checkout Router, Conversion Operations.
-  ['Commerce', [['commerce', 'Overview', 'grid'], ['commerce/catalogs', 'Catalogs', 'box'],
-    ['commerce/messages', 'Product messages', 'history'], ['commerce/connection', 'Meta connection', 'plug']]],
+  // 3Dolphins Commerce: catalogs from Meta (BRD v0.2 Quality Catalog). Products are shared from a Business API chat.
+  ['Commerce', [['commerce', 'Overview', 'grid'], ['commerce/catalogs', 'Catalogs', 'box']]],
 ];
 
 /** Where the page sits in the navigation ("Inbox / Conversations"), from the longest matching item; Settings stands alone. */

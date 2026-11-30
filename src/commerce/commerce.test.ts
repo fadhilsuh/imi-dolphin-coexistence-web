@@ -5,6 +5,7 @@ import { ingestFeed, nextRun, scheduleLabel } from './feeds';
 import { checkCatalog, checkProduct, qualityOf, readiness } from './quality';
 import { igLink, pickPartner, productBlock, sendChecks, windowOf } from './rules';
 import { seed } from './seed';
+import { emptyDb, keepMetaOnly } from './store';
 import type { CommerceDb, Product } from './types';
 
 const NOW = Date.parse('2026-11-27T05:00:00Z');
@@ -203,5 +204,25 @@ describe('diagnostics (Product Item errors, catalog diagnostics)', () => {
     expect(d[0].priority).toBe('high');
     expect(d.map((x) => x.type)).toEqual(expect.arrayContaining(['IMAGE_FETCH_FAILED', 'IMAGE_RESOLUTION_LOW', 'MISSING_INVENTORY', 'SUPPLEMENTARY_UNKNOWN_ID', 'ITEM_NOT_FOUND']));
     expect(d.find((x) => x.type === 'UNKNOWN_COLUMN')?.count).toBe(1); // only the latest upload of each feed counts
+  });
+});
+
+describe('only data from Meta (no sample data)', () => {
+  it('the console starts empty, with no pretend business, accounts or token', () => {
+    const e = emptyDb();
+    expect([e.catalogs.length, e.products.length, e.messages.length, e.sessions.length, e.partners.length, e.audit.length]).toEqual([0, 0, 0, 0, 0, 0]);
+    expect([e.connection.business, e.connection.assets.whatsapp, e.connection.tokenExpiresAt]).toEqual([null, null, null]);
+  });
+  it('old saved data keeps only catalogs with a real Meta ID, and their own products and logs', () => {
+    const old = seed(NOW);
+    const real = { ...old.catalogs[0], id: 'cat_real', name: 'new_product_catalog', metaCatalogId: '4461476770605958' };
+    const test = { ...old.catalogs[0], id: 'cat_test', name: 'Ratih STORE', metaCatalogId: null };
+    const kept = keepMetaOnly({ ...old, catalogs: [...old.catalogs, real, test],
+      products: [...old.products, { ...old.products[0], id: 'p_real', catalogId: 'cat_real' }, { ...old.products[0], id: 'p_test', catalogId: 'cat_test' }],
+      syncRuns: [...old.syncRuns, { ...old.syncRuns[0], id: 'sr_real', catalogId: 'cat_real' }] });
+    expect(kept.catalogs.map((c) => c.name)).toEqual(['new_product_catalog']); // samples (11-digit made-up IDs) and catalogs never on Meta go
+    expect(kept.products.map((p) => p.id)).toEqual(['p_real']);
+    expect(kept.syncRuns.map((r) => r.id)).toEqual(['sr_real']);
+    expect([kept.messages.length, kept.sessions.length, kept.audit.length, kept.connection.business]).toEqual([0, 0, 0, null]);
   });
 });

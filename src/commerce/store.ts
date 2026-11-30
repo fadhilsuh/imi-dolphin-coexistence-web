@@ -10,7 +10,6 @@ import { igLink, pickPartner, sendChecks } from './rules';
 import type { Draft } from './csv';
 import { metaItemErrors } from './diagnostics';
 import { ingestFeed, nextRun, type RunInput } from './feeds';
-import { seed, SEED_VERSION } from './seed';
 import type { Attribute, BatchSession, Catalog, Channel, CheckoutSession, CheckoutStatus, CommerceDb, Conversation, FeedMode, MessageKind, Product, ProductFeed, ProductMessage, Source } from './types';
 import { CHANNEL_LABEL, SOURCE_LABEL } from './types';
 
@@ -24,11 +23,32 @@ export const wait = (ms = 450) => new Promise((r) => setTimeout(r, ms));
 
 export class CommerceError extends Error { constructor(public code: string, message: string) { super(message); } }
 
+/** Bump when the saved data's shape changes. Version 3: no sample data; only catalogs that came from Meta. */
+export const DATA_VERSION = 3;
+/** A real Meta catalog ID (15–16 digits). The old sample data and the simulated publish used 11-digit made-up ones. */
+const REAL_META_ID = /^\d{13,}$/;
+/** Nothing yet. The service's own Meta access is used (no simulated business, accounts or token). */
+export function emptyDb(): CommerceDb {
+  return {
+    version: DATA_VERSION, catalogs: [], products: [], conversations: [], messages: [], partners: [], rules: [], sessions: [],
+    syncRuns: [], audit: [], apiErrors: [], feeds: [], uploads: [], batches: [],
+    connection: { status: 'connected', business: null, tokenExpiresAt: null, connectedAt: null, connectedBy: null, webhook: 'ok', mbeEligible: false,
+      assets: { whatsapp: null, messenger: null, instagram: null }, instagram: null },
+  };
+}
+/** Saved data from before version 3: keep the catalogs that came from Meta with their own products, feeds and logs; drop the rest. */
+export function keepMetaOnly(old: Partial<CommerceDb>): CommerceDb {
+  const catalogs = (old.catalogs || []).filter((c) => !!c.metaCatalogId && REAL_META_ID.test(c.metaCatalogId));
+  const ids = new Set(catalogs.map((c) => c.id)); const own = <T extends { catalogId: string }>(xs: T[] | undefined) => (xs || []).filter((x) => ids.has(x.catalogId));
+  return { ...emptyDb(), catalogs, products: own(old.products), syncRuns: own(old.syncRuns), feeds: own(old.feeds), uploads: own(old.uploads), batches: own(old.batches) };
+}
+
 function load(networkId: string): CommerceDb {
   const hit = cache.get(networkId); if (hit) return hit;
   let db: CommerceDb | null = null;
   try { const raw = localStorage.getItem(KEY(networkId)); if (raw) db = JSON.parse(raw); } catch { db = null; }
-  if (!db || db.version !== SEED_VERSION) db = seed();
+  if (!db) db = emptyDb();
+  else if (db.version !== DATA_VERSION) { db = keepMetaOnly(db); try { localStorage.setItem(KEY(networkId), JSON.stringify(db)); } catch { /* memory only */ } }
   const t = Date.now(); for (const c of db.conversations) if (c.ageMs !== undefined) c.lastInboundAt = new Date(t - c.ageMs).toISOString();
   db = advance(db); cache.set(networkId, db); return db;
 }

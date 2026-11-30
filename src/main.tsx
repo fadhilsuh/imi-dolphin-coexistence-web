@@ -17,8 +17,6 @@ import { Settings } from './coex/Settings';
 const Overview = lazy(() => import('./commerce/Overview').then((m) => ({ default: m.Overview })));
 const Catalogs = lazy(() => import('./commerce/Catalogs').then((m) => ({ default: m.Catalogs })));
 const CatalogView = lazy(() => import('./commerce/CatalogView').then((m) => ({ default: m.CatalogView })));
-const Messages = lazy(() => import('./commerce/Messages').then((m) => ({ default: m.Messages })));
-const Connection = lazy(() => import('./commerce/Connection').then((m) => ({ default: m.Connection })));
 
 const OwnerPage = lazy(() => import('./owner/OwnerPage'));
 const ChannelPage = lazy(() => import('./apinum/pages').then((m) => ({ default: m.ChannelPage })));
@@ -52,8 +50,6 @@ createRoot(document.getElementById('root')!).render(
               <Route path="commerce" element={<Overview />} />
               <Route path="commerce/catalogs" element={<Catalogs />} />
               <Route path="commerce/catalogs/:catalogId" element={<CatalogView />} />
-              <Route path="commerce/messages" element={<Messages />} />
-              <Route path="commerce/connection" element={<Connection />} />
             </Route>
           </Route>
         </Routes>

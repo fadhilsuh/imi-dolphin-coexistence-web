@@ -217,7 +217,7 @@ function ChangeSource({ current, onClose, onSave }: { current: Source; onClose: 
   const [s, setS] = useState<Source>(current); const [busy, setBusy] = useState(false);
   return <Dialog title="Change the primary source?" onClose={onClose}>
     <p>Each catalog has one primary source so updates never conflict. Products already here keep the source they came from.</p>
-    <div className="field"><label htmlFor="cs">New primary source</label><Select id="cs" value={s} onChange={(v) => setS(v as Source)} options={(Object.keys(SOURCE_LABEL) as Source[]).map((k) => ({ value: k, label: SOURCE_LABEL[k] }))} /></div>
+    <div className="field"><label htmlFor="cs">New primary source</label><Select id="cs" value={s} onChange={(v) => setS(v as Source)} options={(Object.keys(SOURCE_LABEL) as Source[]).filter((k) => k !== 'mbe').map((k) => ({ value: k, label: SOURCE_LABEL[k] }))} /></div>
     <div className="row-end"><button className="btn btn-secondary" onClick={onClose}>Cancel</button><button className="btn btn-primary" disabled={s === current || busy} onClick={async () => { setBusy(true); await onSave(s); }}>Change source</button></div>
   </Dialog>;
 }
