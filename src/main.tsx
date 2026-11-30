@@ -17,9 +17,7 @@ import { Settings } from './coex/Settings';
 const Overview = lazy(() => import('./commerce/Overview').then((m) => ({ default: m.Overview })));
 const Catalogs = lazy(() => import('./commerce/Catalogs').then((m) => ({ default: m.Catalogs })));
 const CatalogView = lazy(() => import('./commerce/CatalogView').then((m) => ({ default: m.CatalogView })));
-const Send = lazy(() => import('./commerce/Send').then((m) => ({ default: m.Send })));
 const Messages = lazy(() => import('./commerce/Messages').then((m) => ({ default: m.Messages })));
-const Checkout = lazy(() => import('./commerce/Checkout').then((m) => ({ default: m.Checkout })));
 const Connection = lazy(() => import('./commerce/Connection').then((m) => ({ default: m.Connection })));
 
 const OwnerPage = lazy(() => import('./owner/OwnerPage'));
@@ -54,9 +52,7 @@ createRoot(document.getElementById('root')!).render(
               <Route path="commerce" element={<Overview />} />
               <Route path="commerce/catalogs" element={<Catalogs />} />
               <Route path="commerce/catalogs/:catalogId" element={<CatalogView />} />
-              <Route path="commerce/send" element={<Send />} />
               <Route path="commerce/messages" element={<Messages />} />
-              <Route path="commerce/checkout" element={<Checkout />} />
               <Route path="commerce/connection" element={<Connection />} />
             </Route>
           </Route>

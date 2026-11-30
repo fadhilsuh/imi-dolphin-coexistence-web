@@ -15,8 +15,8 @@ const GROUPS: [string, Item[]][] = [
   ['Inbox', [['conversations', 'Conversations', 'chat'], ['follow-up', 'Follow-up', 'clock']]],
   ['Insights', [['dashboard', 'Dashboard', 'chart'], ['access-log', 'Access log', 'shield']]],
   // 3Dolphins Commerce concept (BRD v0.2): Quality Catalog, Product Messaging, Partner Checkout Router, Conversion Operations.
-  ['Commerce', [['commerce', 'Overview', 'grid'], ['commerce/catalogs', 'Catalogs', 'box'], ['commerce/send', 'Send products', 'send'],
-    ['commerce/messages', 'Product messages', 'history'], ['commerce/checkout', 'Checkout', 'cart'], ['commerce/connection', 'Meta connection', 'plug']]],
+  ['Commerce', [['commerce', 'Overview', 'grid'], ['commerce/catalogs', 'Catalogs', 'box'],
+    ['commerce/messages', 'Product messages', 'history'], ['commerce/connection', 'Meta connection', 'plug']]],
 ];
 
 /** Where the page sits in the navigation ("Inbox / Conversations"), from the longest matching item; Settings stands alone. */

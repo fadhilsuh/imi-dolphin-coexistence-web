@@ -57,7 +57,7 @@ export function Overview() {
   return <section className="page">
     <header className="page-header"><div><div className="row"><h1 className="h1">Commerce</h1></div>
       <p className="muted">Catalog quality, publishing, product messages and checkouts across WhatsApp, Messenger and Instagram.</p></div>
-      <div className="row"><Link className="btn btn-secondary" to={`${base}/catalogs`}><Icon name="box" />Catalogs</Link><Link className="btn btn-primary" to={`${base}/send`}><Icon name="send" />Send products</Link></div></header>
+      <div className="row"><Link className="btn btn-primary" to={`${base}/catalogs`}><Icon name="box" />Catalogs</Link></div></header>
 
     {conn.status !== 'connected' ? <div className="alert alert-danger"><Icon name="alert" /><strong>{conn.status === 'token_expired' ? 'Meta access has expired.' : 'Meta is not connected.'}</strong><span>Publishing and sending are paused.</span><Link to={`${base}/connection`}>{role === 'admin' ? 'Re-authorize' : 'See the connection'}</Link></div>
       : tokenDays <= 14 && <div className="alert alert-warning"><Icon name="clock" /><strong>Meta access expires in {tokenDays} {tokenDays === 1 ? 'day' : 'days'}.</strong><Link to={`${base}/connection`}>Re-authorize</Link></div>}
@@ -67,7 +67,7 @@ export function Overview() {
       <StatCard label="Catalog readiness" icon={<Icon name="check" />} value={`${score} / 100`} footer={<span className="row">{plural(total, 'product')} <SourceTag s="3dolphins" /></span>} href={`${base}/catalogs`} />
       <StatCard label="Published on Meta" icon={<Icon name="box" />} value={published} footer={<span className="row">of {total} <SourceTag s="meta" /></span>} href={`${base}/catalogs`} />
       <StatCard label="Messages delivered" icon={<Icon name="send" />} value={m.length ? `${Math.round((delivered / m.length) * 100)}%` : 'None'} footer={<span className="row">{delivered} of {m.length} <SourceTag s="meta" /></span>} href={`${base}/messages`} />
-      <StatCard label="Completed checkouts" icon={<Icon name="cart" />} value={completed.length} footer={<span className="row">{money(revenue)} <SourceTag s="partner" /></span>} href={`${base}/checkout`} />
+      <StatCard label="Completed checkouts" icon={<Icon name="cart" />} value={completed.length} footer={<span className="row">{money(revenue)} <SourceTag s="partner" /></span>} />
       <StatCard label="Exceptions" icon={<Icon name="alert" />} value={exceptions} footer={<span className="row">Need action <SourceTag s="3dolphins" /></span>} onClick={() => document.getElementById('exceptions')?.scrollIntoView({ behavior: 'smooth' })} />
     </div>
 
@@ -111,8 +111,7 @@ export function Overview() {
               <span className="fig-label"><span className="row"><b>{c?.contact}</b><ChannelMark channel={x.channel} label={false} /></span><span className="sub">{x.error?.code}: {x.error?.message} · {ago(x.createdAt).toLowerCase()}</span></span>
               {x.error?.transient ? <button className="fig-link" onClick={() => retry(() => cm.retryMessage(x.id), 'Message sent again.')}>Retry</button> : <span className="sub">Permanent</span>}</li>; })}
             {failedSessions.map((s) => <li className="fig-row" key={s.id}><span className="fig-icon fig-bad"><Icon name="cart" /></span>
-              <span className="fig-label"><span className="row"><b className="mono">{s.id}</b><CheckoutBadge s={s.status} /></span><span className="sub">{money(s.total, s.currency)} · {ago(s.updatedAt).toLowerCase()}</span></span>
-              <Link className="fig-link" to={`${base}/checkout?status=failed`}>Open</Link></li>)}
+              <span className="fig-label"><span className="row"><b className="mono">{s.id}</b><CheckoutBadge s={s.status} /></span><span className="sub">{money(s.total, s.currency)} · {ago(s.updatedAt).toLowerCase()}</span></span></li>)}
           </ul>}</section>
 
         <section className="panel"><div className="panel-head"><h2 className="h2">Recent activity</h2><Link className="panel-link" to={`${base}/connection`}>Audit log</Link></div>

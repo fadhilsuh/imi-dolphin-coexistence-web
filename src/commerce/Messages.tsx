@@ -1,6 +1,6 @@
 // Product message history and delivery status (FR-MSG-05, FR-OPS-02): every send with its Meta webhook trail; retry for temporary failures.
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { StatCard } from '../components/ui/stat-card-clean';
 import { Icon } from '../components/icons';
 import { Select } from '../components/Select';
@@ -23,8 +23,7 @@ export function Messages() {
   const conv = (id: string) => db.conversations.find((c) => c.id === id);
   const retry = async (id: string) => { try { await cm.retryMessage(id); toast('Sent again. Waiting for Meta.'); } catch (e) { toast(e instanceof CommerceError ? e.message : 'Could not retry.'); } };
   return <section className="page">
-    <header className="page-header"><div><div className="row"><h1 className="h1">Product messages</h1></div><p className="muted">Every product message, with the delivery status Meta reports back.</p></div>
-      <Link className="btn btn-primary" to={`/n/${networkId}/commerce/send`}><Icon name="send" />Send products</Link></header>
+    <header className="page-header"><div><div className="row"><h1 className="h1">Product messages</h1></div><p className="muted">Every product message, with the delivery status Meta reports back.</p></div></header>
     <div className="kpis kpis-4">
       <StatCard label="Submitted" icon={<Icon name="send" />} value={db.messages.length} footer={<SourceTag s="3dolphins" />} onClick={() => set('status', '')} selected={st ? st === '' : undefined} />
       <StatCard label="Delivered or read" icon={<Icon name="check" />} value={count((m) => ['delivered', 'read'].includes(m.status))} footer={<SourceTag s="meta" />} onClick={() => set('status', 'delivered')} selected={st ? st === 'delivered' : undefined} />
@@ -47,7 +46,7 @@ export function Messages() {
             <td><DeliveryBadge s={m.status} />{m.error && <span className="sub danger-text">{m.error.code}: {m.error.message}</span>}</td>
             <td>{m.sentBy}</td>
             <td className="row-actions">{m.status === 'failed' && m.error?.transient && <button className="btn btn-secondary btn-sm" onClick={() => retry(m.id)}><Icon name="refresh" />Retry</button>}
-              {(m.status === 'delivered' || m.status === 'read') && m.productIds.length > 0 && <Link className="btn btn-secondary btn-sm" to={`/n/${networkId}/commerce/checkout?new=1&c=${m.conversationId}&m=${m.id}`}><Icon name="cart" />Checkout</Link>}</td>
+</td>
           </tr>; })}</tbody></table></div>}
       <p className="note panel-note"><Icon name="alert" />Only temporary errors (rate limits, timeouts) can be retried. Permanent ones, like an undeliverable number, cannot.</p>
     </section>
