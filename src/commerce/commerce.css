@@ -297,3 +297,7 @@ button.fig-btn:hover { background: var(--bg-subtle); }
 .order-note { color: var(--text-muted); font-style: italic; }
 .order-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .chat-referred { display: flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: 13px; margin-bottom: 4px !important; }
+
+.checkout-line { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-muted); }
+.checkout-paid { color: var(--text-success); } .checkout-failed, .checkout-expired, .checkout-cancelled { color: var(--text-warning); }
+.secret-box code { overflow-wrap: anywhere; font-size: 13px; }
