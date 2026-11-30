@@ -7,7 +7,8 @@ const paths: Record<string, React.ReactNode> = {
   clock: <><circle cx="8" cy="8" r="5.5" {...P} /><path d="M8 5v3l2 1.5" {...P} /></>,
   shield: <path d="M8 2.2 13 4v3.8c0 3-2.2 5.2-5 6-2.8-.8-5-3-5-6V4l5-1.8Z" {...P} />,
   gear: <><circle cx="8" cy="8" r="2.2" {...P} /><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1" {...P} /></>,
-  phone: <rect x="4.5" y="1.8" width="7" height="12.4" rx="1.6" {...P} />,
+  // A smartphone, with the speaker slot and the home bar, so it doesn't read as an empty box at 13–14 px.
+  phone: <><rect x="4.25" y="1.75" width="7.5" height="12.5" rx="2" {...P} /><path d="M7.1 4h1.8" {...P} /><path d="M6.9 11.9h2.2" {...P} /></>,
   user: <><circle cx="8" cy="5.5" r="2.6" {...P} /><path d="M2.8 13.8c.8-2.4 2.8-3.6 5.2-3.6s4.4 1.2 5.2 3.6" {...P} /></>,
   bot: <><rect x="3" y="5" width="10" height="8" rx="2" {...P} /><path d="M8 2.5V5M6 9h.01M10 9h.01" {...P} /></>,
   pause: <><circle cx="8" cy="8" r="5.5" {...P} /><path d="M6.6 6v4M9.4 6v4" {...P} /></>,
