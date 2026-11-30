@@ -11,7 +11,7 @@ let sdk: Promise<void> | null = null;
 let lastEvent: any = null;
 
 /** Load and init the SDK once; listen for the WA_EMBEDDED_SIGNUP browser message from Meta's own pages only. */
-export function loadSdk(l: Launch): Promise<void> {
+export function loadSdk(l: Pick<Launch, 'appId' | 'graphVersion'>): Promise<void> {
   if (sdk) return sdk;
   sdk = new Promise((resolve, reject) => {
     window.addEventListener('message', (e) => {
@@ -53,5 +53,28 @@ export async function openSignup(l: Launch): Promise<Outcome> {
         resolve({ kind: 'code', code: response.authResponse.code, wabaId: ev?.data?.waba_id, phoneNumberId: ev?.data?.phone_number_id, businessId: ev?.data?.business_id, event: ev?.event });
       })();
     }, { config_id: l.configId, response_type: 'code', override_default_response_type: true, extras: { setup: {}, featureType: l.featureType, sessionInfoVersion: '3' } });
+  });
+}
+
+/** What the service's POST …/commerce/meta-connection/launch returns for Meta Business Extension (lib/coex/mbe.js). */
+export interface MbeLaunch { nonce: string; appId: string | null; graphVersion: string; scope: string; extras: Record<string, unknown>; simulated?: boolean }
+export type MbeOutcome = { kind: 'code'; code: string } | { kind: 'closed' } | { kind: 'blocked' };
+
+/**
+ * Meta Business Extension's Business Login (scope manage_business_extension, extras { setup, business_config, repeat }). Must be called
+ * from the press itself, like openSignup. response_type=code: the code goes to the service, so no Meta token reaches this page.
+ * A simulated service (dev only) skips Meta's window.
+ */
+export async function openBusinessLogin(l: MbeLaunch): Promise<MbeOutcome> {
+  if (l.simulated) return { kind: 'code', code: 'simulated' };
+  try { await loadSdk(l); } catch { return { kind: 'blocked' }; }
+  const opened = Date.now();
+  return new Promise((resolve) => {
+    if (!window.FB) { resolve({ kind: 'blocked' }); return; }
+    window.FB.login((response: any) => {
+      const code = response && response.authResponse && response.authResponse.code;
+      // As in openSignup: an answer within 1.5 s without a code is taken as a blocked window, anything later as closed unfinished.
+      resolve(code ? { kind: 'code', code } : { kind: Date.now() - opened < 1500 ? 'blocked' : 'closed' });
+    }, { scope: l.scope, extras: l.extras, response_type: 'code', override_default_response_type: true });
   });
 }

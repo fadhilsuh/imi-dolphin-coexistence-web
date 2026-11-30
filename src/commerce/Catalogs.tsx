@@ -65,7 +65,7 @@ function NewCatalog({ onClose, onDone }: { onClose: () => void; onDone: (id: str
   const [source, setSource] = useState<Source>('manual'); const [metaId, setMetaId] = useState(''); const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null);
   const usedMeta = new Map(db.catalogs.filter((c) => c.metaCatalogId && c.status === 'active').map((c) => [c.metaCatalogId!, c.name]));
   // The catalogs the business can reach on Meta: read from Meta through the service when the Catalog API step opens.
-  const [meta, setMeta] = useState<{ business: { name: string | null }; rows: MetaCatalog[] } | null>(null); const [metaError, setMetaError] = useState<string | null>(null);
+  const [meta, setMeta] = useState<{ source?: 'mbe' | 'partner'; business: { name: string | null }; rows: MetaCatalog[] } | null>(null); const [metaError, setMetaError] = useState<string | null>(null);
   const loadMeta = useCallback(async () => { setMetaError(null); try { setMeta(await listMetaCatalogs(networkId)); } catch (e) { setMetaError(metaFailure(e).message); } }, [networkId]);
   useEffect(() => { if (step === 3 && source === 'catalog_api' && !meta) loadMeta(); }, [step, source, meta, loadMeta]);
   const create = async () => {
@@ -114,6 +114,7 @@ function NewCatalog({ onClose, onDone }: { onClose: () => void; onDone: (id: str
       : <div className="stack-s" role="radiogroup" aria-label="Meta catalog">{meta.rows.map((mc) => { const used = usedMeta.get(mc.id);
       return <label key={mc.id} className={`pick-row${metaId === mc.id ? ' is-on' : ''}${used ? ' is-off' : ''}`}><input type="radio" name="mc" disabled={!!used} checked={metaId === mc.id} onChange={() => setMetaId(mc.id)} />
         <span><b>{mc.name}</b><span className="sub">{used ? `Already used by “${used}”` : `${mc.sharedBy ? `Shared by ${mc.sharedBy} · ` : ''}${plural(mc.productCount, 'item')} · id ${mc.id}`}</span></span></label>; })}</div>}
+    {meta?.source === 'mbe' && <p className="hint">This is the catalog your business chose in Meta Business Extension. Change it on Meta, from <Link className="owner-link" to={`/n/${networkId}/commerce/meta-business`}>Meta business</Link>.</p>}
     <p className="hint">Products are imported into 3Dolphins and keep their source. Pull again any time to bring in new items.</p>
     {error && <p className="field-error" role="alert">{error}</p>}
     <div className="row-end"><button type="button" className="btn btn-secondary" onClick={() => setStep(2)}><Icon name="back" />Back</button><button className="btn btn-primary" disabled={!metaId || busy} aria-busy={busy || undefined} onClick={create}>Connect and import</button></div>
