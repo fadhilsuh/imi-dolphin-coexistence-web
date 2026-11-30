@@ -184,8 +184,10 @@ function PublishDialog({ catalogId, ids, onClose, onDone }: { catalogId: string;
   const go = async () => { setBusy(true); setError(null); try { setResult(await publish(catalogId, ids)); } catch (e) { setError(e instanceof CommerceError ? e.message : 'Publishing failed. Try again.'); } finally { setBusy(false); } };
   if (result) return <Dialog title="Publishing finished" onClose={() => onDone(`${result.ok} published to Meta.`)}>
     <ul className="fig-list">
-      <li className="fig-row"><span className="fig-icon fig-ok"><Icon name="check" /></span><span className="fig-label">Published{result.retried ? ` (${result.retried} after an automatic retry)` : ''}</span><span className="fig-value">{result.ok}</span></li>
+      <li className="fig-row"><span className="fig-icon fig-ok"><Icon name="check" /></span><span className="fig-label">Published</span><span className="fig-value">{result.ok}</span></li>
       <li className="fig-row"><span className="fig-icon fig-bad"><Icon name="alert" /></span><span className="fig-label">Failed on Meta</span><span className="fig-value">{result.failed}</span></li>
+      {result.pending > 0 && <li className="fig-row"><span className="fig-icon"><Icon name="clock" /></span><span className="fig-label">Still processing on Meta (Sync reads the result)</span><span className="fig-value">{result.pending}</span></li>}
+      {result.deleted > 0 && <li className="fig-row"><span className="fig-icon"><Icon name="archive" /></span><span className="fig-label">Deleted on Meta</span><span className="fig-value">{result.deleted}</span></li>}
       <li className="fig-row"><span className="fig-icon"><Icon name="x" /></span><span className="fig-label">Blocked by quality</span><span className="fig-value">{result.blocked.length}</span></li></ul>
     {result.failures.length > 0 && <div className="alert alert-danger"><strong>What Meta said</strong>{result.failures.map((f) => <span key={f.sku} className="block"><span className="mono">{f.sku}</span>: {f.message}</span>)}<span className="block muted">Permanent errors must be fixed before a retry.</span></div>}
     <p className="hint">New products go into Meta's review. Sync later to read the review results.</p>

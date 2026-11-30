@@ -1,16 +1,15 @@
-// The simulated commerce service. Every function here stands for one endpoint of the future
-// /api/console/networks/:networkId/commerce/* API and behaves the way the BRD says Meta and the partner behave: publish results and
-// errors, review status, delivery webhooks, partner events. State is kept per network (tenant isolation, FR-OPS-07) in this browser's
-// localStorage so the concept survives a reload; nothing leaves the browser.
+// The commerce store. Catalog and product drafts are kept per network (tenant isolation, FR-OPS-07) in this browser's localStorage.
+// What reaches Meta is real: publishing, sync, retry, stock updates and deletes go through the service's Catalog Batch API endpoint
+// (POST …/commerce/meta-catalogs/:id/items-batch, lib/coex/commerce.js), and sync reads Meta's review status back. Messaging,
+// checkout and feed schedules here are still the in-browser concept.
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { api, ApiError } from '../api/client';
 import { displayName, useMe } from '../auth/session';
 import { checkCatalog, qualityOf, checkProduct, skuCountsOf } from './quality';
 import { igLink, pickPartner, sendChecks } from './rules';
 import type { Draft } from './csv';
-import { metaItemErrors } from './diagnostics';
 import { ingestFeed, nextRun, type RunInput } from './feeds';
-import type { Attribute, BatchSession, Catalog, Channel, CheckoutSession, CheckoutStatus, CommerceDb, Conversation, FeedMode, MessageKind, Product, ProductFeed, ProductMessage, Source } from './types';
+import type { Attribute, Catalog, Channel, CheckoutSession, CheckoutStatus, CommerceDb, Conversation, FeedMode, MessageKind, Product, ProductFeed, ProductMessage, Source } from './types';
 import { CHANNEL_LABEL, SOURCE_LABEL } from './types';
 
 const KEY = (networkId: string) => `3d-commerce:v1:${networkId}`;
@@ -64,7 +63,7 @@ function advance(db: CommerceDb, t = Date.now()): CommerceDb {
   for (const f of next.feeds.filter(dueFeed)) {
     // A replace that is due covers the update due at the same time.
     const mode: FeedMode = f.nextReplaceAt && Date.parse(f.nextReplaceAt) <= t ? 'replace' : 'update';
-    runFeedInto(next, f, { mode, trigger: 'schedule', content: f.content, fileName: f.url, by: 'Schedule' });
+    runFeedInto(next, f, { mode, trigger: 'schedule', content: f.content, fileName: f.url, by: 'Schedule' }); // changes wait for the next publish
     if (f.replace) f.nextReplaceAt = new Date(nextRun(f.replace, t)).toISOString();
     if (f.update) f.nextUpdateAt = new Date(nextRun(f.update, t)).toISOString();
   }
@@ -102,56 +101,99 @@ export function useScrollTop() { useEffect(() => { window.scrollTo(0, 0); }, [])
 type ProductInput = Omit<Product, 'id' | 'catalogId' | 'archived' | 'source' | 'feedId' | 'metaErrors' | 'publish' | 'review' | 'reviewReason' | 'error' | 'firstPublishedAt' | 'updatedAt'>;
 export type FeedInput = Pick<ProductFeed, 'name' | 'kind' | 'format' | 'url' | 'replace' | 'update' | 'autoPublish'>;
 
-/** Simulated Meta items_batch result for one product (BRD §9.1). */
-function metaWrite(p: Product, attempt: number): { ok: true } | { ok: false; code: string; message: string; transient: boolean } {
-  if (p.imageUrl.includes('/missing/')) return { ok: false, code: 'image_fetch_failed', message: 'Meta could not download the image (HTTP 404).', transient: false };
-  if (/replica|kw super/i.test(p.title)) return { ok: false, code: 'policy_violation', message: 'Item may violate Meta commerce policy (counterfeit wording).', transient: false };
-  if (attempt === 1 && Number(p.price) >= 2_000_000) return { ok: false, code: '4', message: 'Application request limit reached.', transient: true };
-  return { ok: true };
-}
+/** What one product sends to the service's items-batch endpoint (the service builds Meta's items_batch data from it). */
+const itemOf = (p: Product, c: Catalog) => ({ sku: p.sku, title: p.title, description: p.description, price: p.price, currency: p.currency || c.currency, availability: p.availability,
+  condition: p.condition, link: p.link, imageUrl: p.imageUrl, brand: p.brand, gtin: p.gtin, mpn: p.mpn, category: p.category, itemGroupId: p.itemGroupId, size: p.size,
+  color: p.color, gender: p.gender, inventory: p.inventory });
+/** On Meta (or on its way): a stock change goes to Meta for these; the others change in 3Dolphins only. */
+const onMeta = (p: Product) => !!p.firstPublishedAt && !['not_published', 'deleted', 'delete_pending'].includes(p.publish) && !(p.publish === 'failed' && !p.error?.transient);
 
-/** Publish selected (or all pending) products of a catalog (FR-PUB-01). Only Valid / Warning products go; the rest come back as blocked. */
-function publishInto(db: CommerceDb, c: Catalog, ids: string[] | null, actor: string, quiet = false) {
-  if (!c.metaCatalogId) { c.metaCatalogId = String(6157e10 + Math.floor(Math.random() * 1e9)); c.metaCatalogName = `${c.name} (3Dolphins)`; }
-  const checked = checkCatalog(db.products.filter((p) => p.catalogId === c.id), c.currency);
-  const scope = checked.filter((x) => !x.product.archived && (ids ? ids.includes(x.product.id) : ['not_published', 'failed', 'out_of_sync'].includes(x.product.publish)));
-  let ok = 0, failed = 0, retried = 0; const blocked: { sku: string; reasons: string[] }[] = []; const failures: { sku: string; message: string }[] = [];
-  for (const x of scope) {
-    const p = db.products.find((q) => q.id === x.product.id)!;
-    if (x.quality === 'invalid') { blocked.push({ sku: p.sku, reasons: x.issues.filter((i) => i.blocking).map((i) => i.text) }); continue; }
-    let r = metaWrite(p, 1);
-    if (!r.ok && r.transient) { retried++; db.apiErrors.unshift({ id: uid('ae'), at: now(), area: 'catalog', code: r.code, message: `${p.sku}: ${r.message} Retried automatically.`, transient: true }); r = metaWrite(p, 2); }
-    if (r.ok) { const first = !p.firstPublishedAt; p.publish = 'published'; p.error = null; p.firstPublishedAt ||= now(); p.metaErrors = metaItemErrors(p); if (first || p.review === 'rejected') { p.review = 'pending'; p.reviewReason = null; } ok++; }
-    else { p.publish = 'failed'; p.error = { code: r.code, message: r.message, transient: r.transient }; failed++; failures.push({ sku: p.sku, message: r.message });
-      db.apiErrors.unshift({ id: uid('ae'), at: now(), area: 'catalog', code: r.code, message: `${p.sku}: ${r.message}`, transient: r.transient }); }
+/**
+ * Apply the service's batch result to the products (by SKU in this catalog). ok → published (or deleted); failed → Meta's message;
+ * not known yet → 'publishing', and the batch is kept so the next sync reads its result. Returns the counts.
+ */
+function applyBatch(db: CommerceDb, c: Catalog, r: BatchResult, actor: string) {
+  const bySku = (sku: string, archived: boolean) => db.products.find((x) => x.catalogId === c.id && x.sku === sku && x.archived === archived);
+  let ok = 0, failed = 0, deleted = 0, pending = 0, stock = 0; const failures: { sku: string; message: string }[] = []; const waiting: string[] = [];
+  for (const x of r.results) {
+    const p = bySku(x.sku, x.method === 'delete'); if (!p) continue;
+    if (x.method === 'delete') {
+      if (x.ok === true) { p.publish = 'deleted'; p.error = null; deleted++; }
+      else if (x.ok === false) { p.error = { code: 'meta', message: x.message || 'Meta did not delete it.', transient: !!x.transient }; failed++; failures.push({ sku: p.sku, message: p.error.message }); }
+      else { pending++; waiting.push(p.sku); }
+      continue;
+    }
+    if (x.method === 'stock') {
+      if (x.ok === true) stock++;
+      else if (x.ok === false) { failed++; failures.push({ sku: p.sku, message: x.message || 'Meta did not take the stock change.' }); }
+      else { pending++; waiting.push(p.sku); }
+      continue;
+    }
+    if (x.ok === true) {
+      const first = !p.firstPublishedAt; p.publish = 'published'; p.error = null; p.firstPublishedAt ||= now(); p.metaErrors = [];
+      if (first || p.review === 'rejected') { p.review = 'pending'; p.reviewReason = null; } ok++;
+    } else if (x.ok === false) {
+      p.publish = 'failed'; p.error = { code: 'meta', message: x.message || 'Meta did not accept this item.', transient: !!x.transient }; failed++; failures.push({ sku: p.sku, message: p.error.message });
+      db.apiErrors.unshift({ id: uid('ae'), at: now(), area: 'catalog', code: 'items_batch', message: `${p.sku}: ${p.error.message}`, transient: p.error.transient });
+    } else { p.publish = 'publishing'; pending++; waiting.push(p.sku); }
   }
-  // Items archived since the last sync are deleted from Meta in the same batch.
-  let deleted = 0; for (const p of db.products.filter((x) => x.catalogId === c.id && x.publish === 'delete_pending' && ids?.includes(x.id))) { p.publish = 'deleted'; deleted++; }
+  // Checks the service ran that the console's quality gate let through (rare): the product says why.
+  for (const b of r.blocked) { const p = bySku(b.sku, false); if (p && p.publish !== 'published') { p.publish = 'failed'; p.error = { code: 'blocked', message: b.reasons.join(' · '), transient: false }; } }
+  if (r.handle) db.batches.unshift({ id: uid('bt'), catalogId: c.id, at: now(), handle: r.handle, fields: [], requests: r.results.length, ok: ok + deleted + stock,
+    errors: failures.map((f) => ({ retailerId: f.sku, message: f.message })), by: actor, ...(waiting.length ? { pending: waiting } : {}) });
   c.lastSyncAt = now();
-  if (!quiet) {
-    db.syncRuns.unshift({ id: uid('sr'), catalogId: c.id, at: now(), kind: 'publish', ok, failed, retried, detail: `${ok} published${failed ? ` · ${failed} failed` : ''}${retried ? ` · ${retried} retried automatically` : ''}${blocked.length ? ` · ${blocked.length} blocked by quality` : ''}${deleted ? ` · ${deleted} deleted on Meta` : ''}`, by: actor });
-    audit(db, actor, 'Published products', `${c.name} · ${ok} published, ${failed} failed, ${blocked.length} blocked`);
-  }
-  return { ok, failed, retried, blocked, failures, deleted };
+  return { ok, failed, deleted, pending, stock, failures, warnings: r.warnings.length };
 }
+const BUSY = (e: unknown) => e instanceof ApiError && (e.status === 503 || e.status === 0);
+const sendFailure = (e: unknown) => new CommerceError(BUSY(e) ? 'meta_busy' : 'meta_error', e instanceof ApiError && e.message && e.code !== 'internal' && e.code !== 'network' ? e.message : 'Meta could not be reached. Try again in a moment.');
 
 /** Run one feed upload (scheduled, fetched now, or a file) and, if the feed says so, publish what changed. */
 function runFeedInto(db: CommerceDb, f: ProductFeed, input: RunInput) {
   const c = db.catalogs.find((x) => x.id === f.catalogId)!;
   const { upload, changed, removed } = ingestFeed(db, f, input);
-  if (f.autoPublish && db.connection.status === 'connected' && (changed.length || removed.length)) {
-    const r = publishInto(db, c, [...changed, ...removed], input.by, true); upload.published = r.ok + r.deleted;
-  }
+  // Publishing goes to Meta through the service, so it happens after the upload (runFeed); a scheduled run leaves the changes for the
+  // next publish or sync.
   db.uploads.unshift(upload); db.uploads = db.uploads.slice(0, 200);
   const errs = upload.errors.filter((e) => e.severity !== 'warning').reduce((n, e) => n + e.count, 0);
   db.syncRuns.unshift({ id: uid('sr'), catalogId: f.catalogId, at: upload.at, kind: 'feed', ok: upload.created + upload.updated + upload.deleted, failed: upload.skipped, retried: 0,
     detail: `${f.name} (${upload.mode}${upload.trigger === 'schedule' ? ', scheduled' : ''}): ${upload.created} added · ${upload.updated} updated · ${upload.deleted} deleted${upload.published ? ` · ${upload.published} sent to Meta` : ''}${errs ? ` · ${errs} errors` : ''}`, by: input.by });
-  return upload;
+  return { upload, c, changed, removed };
 }
 
 function makeActions(networkId: string, actor: string) {
   const m = <T,>(fn: (db: CommerceDb) => T) => mutate(networkId, fn);
   const catalogOf = (db: CommerceDb, id: string) => { const c = db.catalogs.find((x) => x.id === id); if (!c) throw new CommerceError('not_found', 'Catalog not found'); return c; };
+  const metaIdOf = (c: Catalog) => { if (!c.metaCatalogId) throw new CommerceError('no_meta_catalog', 'This catalog has no Meta catalog yet. Create it again from New catalog.'); return c.metaCatalogId; };
+
+  /**
+   * Send products to Meta through the service (items_batch) and apply the result: `ids` (or every product waiting to go when null),
+   * plus archived products waiting to be deleted. Invalid products are blocked here and never sent.
+   */
+  async function publishNow(catalogId: string, ids: string[] | null, kind: 'publish' | 'retry' | 'feed' = 'publish') {
+    const db0 = load(networkId); const c0 = catalogOf(db0, catalogId); const metaId = metaIdOf(c0);
+    if (db0.connection.status !== 'connected') throw new CommerceError('not_connected', 'Connect Meta before publishing.');
+    const checked = checkCatalog(db0.products.filter((p) => p.catalogId === catalogId), c0.currency);
+    const scope = checked.filter((x) => !x.product.archived && (ids ? ids.includes(x.product.id) : ['not_published', 'failed', 'out_of_sync', 'publishing'].includes(x.product.publish)));
+    const blocked = scope.filter((x) => x.quality === 'invalid').map((x) => ({ sku: x.product.sku, reasons: x.issues.filter((i) => i.blocking).map((i) => i.text) }));
+    const send = scope.filter((x) => x.quality !== 'invalid').map((x) => x.product);
+    const gone = db0.products.filter((p) => p.catalogId === catalogId && p.publish === 'delete_pending' && (!ids || ids.includes(p.id)));
+    const empty = { ok: 0, failed: 0, deleted: 0, pending: 0, stock: 0, failures: [] as { sku: string; message: string }[], warnings: 0 };
+    let r: BatchResult | null = null;
+    if (send.length || gone.length) {
+      try { r = await sendItemsBatch(networkId, metaId, { items: send.map((p) => itemOf(p, c0)), deletes: gone.map((p) => p.sku) }); }
+      catch (e) { throw sendFailure(e); }
+    }
+    return m((db) => {
+      const c = catalogOf(db, catalogId);
+      const n = r ? applyBatch(db, c, r, actor) : empty;
+      const detail = `${n.ok} published${n.failed ? ` · ${n.failed} failed` : ''}${n.pending ? ` · ${n.pending} still processing on Meta` : ''}${blocked.length ? ` · ${blocked.length} blocked by quality` : ''}${n.deleted ? ` · ${n.deleted} deleted on Meta` : ''}${n.warnings ? ` · ${n.warnings} Meta warnings` : ''}`;
+      if (kind !== 'feed') {
+        db.syncRuns.unshift({ id: uid('sr'), catalogId, at: now(), kind, ok: n.ok + n.deleted, failed: n.failed, retried: kind === 'retry' ? 1 : 0, detail, by: actor });
+        audit(db, actor, kind === 'retry' ? 'Retried product' : 'Published products', `${c.name} · ${detail}`);
+      }
+      return { ...n, retried: 0, blocked };
+    });
+  }
 
   return {
     // ---- Catalogs (FR-CAT-01, -06) --------------------------------------------------------------------------------------------
@@ -244,44 +286,48 @@ function makeActions(networkId: string, actor: string) {
 
     // ---- Publishing and sync (FR-PUB-01, -02, FR-SYNC-01, -02) ---------------------------------------------------------------
     /** Publish selected (or all eligible) products. Only Valid / Warning products go; the rest come back as blocked. */
-    async publish(catalogId: string, ids: string[] | null) {
-      await wait(1200);
-      return m((db) => {
-        const c = catalogOf(db, catalogId);
-        if (db.connection.status !== 'connected') throw new CommerceError('not_connected', 'Connect Meta before publishing.');
-        return publishInto(db, c, ids, actor);
-      });
-    },
-    /** Manual sync (FR-SYNC-01): push changed products, delete archived ones, then read Meta's review status (FR-SYNC-02). */
+    async publish(catalogId: string, ids: string[] | null) { return publishNow(catalogId, ids); },
+    /**
+     * Manual sync (FR-SYNC-01): read the result of batches Meta was still running, push changed products and delete archived ones, then
+     * read Meta's review status (FR-SYNC-02).
+     */
     async sync(catalogId: string) {
-      await wait(1100);
+      const db0 = load(networkId); const c0 = catalogOf(db0, catalogId); const metaId = metaIdOf(c0);
+      if (db0.connection.status !== 'connected') throw new CommerceError('not_connected', 'Re-authorize Meta before syncing.');
+      // 1. Batches still running at the last publish: their result now.
+      for (const b of db0.batches.filter((x) => x.catalogId === catalogId && x.pending?.length)) {
+        let r: BatchResult; try { r = await readBatch(networkId, metaId, b.handle, b.pending!); } catch { continue; }
+        m((db) => { const c = catalogOf(db, catalogId); const kept = db.batches.find((x) => x.id === b.id); if (kept) delete kept.pending;
+          if (r.state !== 'processing') applyBatch(db, c, { ...r, handle: null, blocked: [], warnings: [] }, actor); });
+      }
+      // 2. Changes and deletes.
+      const waiting = load(networkId).products.filter((p) => p.catalogId === catalogId && ['out_of_sync', 'publishing', 'delete_pending'].includes(p.publish));
+      const sent = waiting.length ? await publishNow(catalogId, waiting.filter((p) => !p.archived).map((p) => p.id), 'feed') : null;
+      // 3. Meta's review status of what is published.
+      let items: MetaProduct[] = [];
+      try { items = (await listMetaProducts(networkId, metaId)).rows; } catch (e) { throw metaFailure(e); }
+      const review = new Map(items.map((x) => [x.sku, x.reviewStatus || null]));
       return m((db) => {
-        const c = catalogOf(db, catalogId);
-        if (db.connection.status !== 'connected') throw new CommerceError('not_connected', 'Re-authorize Meta before syncing.');
-        let updated = 0, deleted = 0, reviewed = 0;
-        for (const p of db.products.filter((x) => x.catalogId === catalogId)) {
-          if (p.publish === 'out_of_sync') { const r = metaWrite(p, 2); if (r.ok) { p.publish = 'published'; updated++; } else { p.publish = 'failed'; p.error = { code: r.code, message: r.message, transient: r.transient }; } }
-          if (p.publish === 'delete_pending') { p.publish = 'deleted'; deleted++; }
-          if (p.review === 'pending' && p.publish === 'published') { p.review = 'approved'; reviewed++; }
-          if (p.publish === 'published') p.metaErrors = metaItemErrors(p); // Meta's regular item validation (Product Item API errors)
+        const c = catalogOf(db, catalogId); let reviewed = 0;
+        for (const p of db.products.filter((x) => x.catalogId === catalogId && x.publish === 'published' && review.has(x.sku))) {
+          const s0 = review.get(p.sku); const next = s0 === 'approved' ? 'approved' : s0 === 'rejected' ? 'rejected' : s0 ? 'pending' : p.review;
+          if (next !== p.review) { p.review = next; p.reviewReason = next === 'rejected' ? 'Rejected by Meta. See Commerce Manager for the reason.' : null; reviewed++; }
         }
         c.lastSyncAt = now();
-        db.syncRuns.unshift({ id: uid('sr'), catalogId, at: now(), kind: 'sync', ok: updated + deleted, failed: 0, retried: 0, detail: `${updated} updated · ${deleted} deleted on Meta · ${reviewed} review results`, by: actor });
+        const updated = sent?.ok || 0; const deleted = sent?.deleted || 0;
+        db.syncRuns.unshift({ id: uid('sr'), catalogId, at: now(), kind: 'sync', ok: updated + deleted, failed: sent?.failed || 0, retried: 0,
+          detail: `${updated} updated · ${deleted} deleted on Meta${sent?.failed ? ` · ${sent.failed} failed` : ''}${sent?.pending ? ` · ${sent.pending} still processing` : ''} · ${reviewed} review results`, by: actor });
         audit(db, actor, 'Synced catalog', `${c.name} · ${updated} updated, ${deleted} deleted`);
         return { updated, deleted, reviewed };
       });
     },
     /** Retry a failed publish (FR-PUB-02): transient errors only; a permanent one must be fixed first (rule 7.2). */
     async retryProduct(id: string) {
-      await wait(700);
-      return m((db) => {
-        const p = db.products.find((x) => x.id === id)!;
-        if (p.error && !p.error.transient) throw new CommerceError('permanent', `Fix it first: ${p.error.message}`);
-        const r = metaWrite(p, 2);
-        if (r.ok) { p.publish = 'published'; p.error = null; p.firstPublishedAt ||= now(); p.review ||= 'pending'; p.metaErrors = metaItemErrors(p); }
-        db.syncRuns.unshift({ id: uid('sr'), catalogId: p.catalogId, at: now(), kind: 'retry', ok: r.ok ? 1 : 0, failed: r.ok ? 0 : 1, retried: 1, detail: `${p.sku} retried`, by: actor });
-        return r.ok;
-      });
+      const p = load(networkId).products.find((x) => x.id === id);
+      if (!p) throw new CommerceError('not_found', 'Product not found');
+      if (p.error && !p.error.transient) throw new CommerceError('permanent', `Fix it first: ${p.error.message}`);
+      const r = await publishNow(p.catalogId, [id], 'retry');
+      return r.ok > 0;
     },
     /** Catalog API source (FR-CAT-05): pull items from the linked Meta catalog. */
     async pull(catalogId: string) {
@@ -316,40 +362,55 @@ function makeActions(networkId: string, actor: string) {
     },
     /** Fetch the feed now, or upload a file into it by hand (manual upload). */
     async runFeed(id: string, mode: FeedMode, file?: { name: string; text: string }) {
-      await wait(1000);
-      return m((db) => {
+      await wait(300);
+      const run = m((db) => {
         const f = db.feeds.find((x) => x.id === id); if (!f) throw new CommerceError('not_found', 'Feed not found');
         if (file) f.content = file.text;
-        const u = runFeedInto(db, f, { mode, trigger: file ? 'file' : 'manual', content: f.content, fileName: file?.name || f.url, by: actor });
-        audit(db, actor, file ? 'Uploaded feed file' : 'Fetched product feed', `${f.name} · ${u.mode} · ${u.created} added, ${u.updated} updated, ${u.deleted} deleted`);
-        return u;
+        const run = runFeedInto(db, f, { mode, trigger: file ? 'file' : 'manual', content: f.content, fileName: file?.name || f.url, by: actor });
+        audit(db, actor, file ? 'Uploaded feed file' : 'Fetched product feed', `${f.name} · ${run.upload.mode} · ${run.upload.created} added, ${run.upload.updated} updated, ${run.upload.deleted} deleted`);
+        return { ...run, autoPublish: f.autoPublish, catalogId: f.catalogId };
       });
+      // "Publish changes": what the upload changed goes to Meta now (the service is the quality gate's second check).
+      if (run.autoPublish && (run.changed.length || run.removed.length) && load(networkId).connection.status === 'connected') {
+        try { const r = await publishNow(run.catalogId, [...run.changed, ...run.removed], 'feed');
+          m((db) => { const u = db.uploads.find((x) => x.id === run.upload.id); if (u) u.published = r.ok + r.deleted; run.upload.published = r.ok + r.deleted; }); }
+        catch { /* the changes stay waiting; the next publish or sync sends them */ }
+      }
+      return run.upload;
     },
     /** Near-real-time stock update with items_batch (Batch API): only inventory and availability change, so no full sync is needed.
      *  Products not on Meta are updated in 3Dolphins only. */
     async updateInventory(catalogId: string, items: { id: string; inventory: number }[]) {
-      await wait(700);
-      return m((db) => {
-        const c = catalogOf(db, catalogId);
-        if (db.connection.status !== 'connected') throw new CommerceError('not_connected', 'Re-authorize Meta before sending stock updates.');
-        if (items.some((i) => !Number.isInteger(i.inventory) || i.inventory < 0)) throw new CommerceError('invalid', 'Stock must be a whole number of 0 or more.');
-        const batch: BatchSession = { id: uid('bt'), catalogId, at: now(), handle: `AWr${Math.random().toString(36).slice(2, 12)}`, fields: ['quantity_to_sell_on_facebook', 'availability'], requests: 0, ok: 0, errors: [], by: actor };
-        let local = 0;
+      const db0 = load(networkId); const c0 = catalogOf(db0, catalogId);
+      if (db0.connection.status !== 'connected') throw new CommerceError('not_connected', 'Re-authorize Meta before sending stock updates.');
+      if (items.some((i) => !Number.isInteger(i.inventory) || i.inventory < 0)) throw new CommerceError('invalid', 'Stock must be a whole number of 0 or more.');
+      // In 3Dolphins first: stock 0 → out of stock, above 0 → back in stock.
+      const changed = m((db) => {
+        const out: Product[] = [];
         for (const i of items) {
           const p = db.products.find((x) => x.id === i.id && x.catalogId === catalogId); if (!p) continue;
           p.inventory = i.inventory; p.updatedAt = now();
           if (i.inventory === 0 && p.availability === 'in stock') p.availability = 'out of stock';
           else if (i.inventory > 0 && p.availability === 'out of stock') p.availability = 'in stock';
-          if (!p.firstPublishedAt || p.publish === 'not_published') { local++; continue; }
-          batch.requests++;
-          if (p.publish === 'deleted' || p.publish === 'delete_pending' || (p.publish === 'failed' && !p.error?.transient)) batch.errors.push({ retailerId: p.sku, message: 'Item not found in the Meta catalog.' });
-          else { batch.ok++; if (p.publish === 'published') p.metaErrors = metaItemErrors(p); }
+          out.push(structuredClone(p));
         }
-        if (batch.requests) db.batches.unshift(batch);
-        db.syncRuns.unshift({ id: uid('sr'), catalogId, at: now(), kind: 'batch', ok: batch.ok, failed: batch.errors.length, retried: 0,
-          detail: `Stock update: ${batch.ok} sent to Meta with items_batch${local ? ` · ${local} kept in 3Dolphins only (not on Meta)` : ''}${batch.errors.length ? ` · ${batch.errors.length} not found on Meta` : ''}`, by: actor });
+        return out;
+      });
+      const toMeta = changed.filter(onMeta); const local = changed.length - toMeta.length;
+      let r: BatchResult | null = null;
+      if (toMeta.length) {
+        const metaId = metaIdOf(c0);
+        try { r = await sendItemsBatch(networkId, metaId, { stock: toMeta.map((p) => ({ sku: p.sku, inventory: p.inventory, availability: p.availability })) }); }
+        catch (e) { throw sendFailure(e); }
+      }
+      return m((db) => {
+        const c = catalogOf(db, catalogId);
+        const n = r ? applyBatch(db, c, r, actor) : { stock: 0, failures: [] as { sku: string; message: string }[], pending: 0 };
+        const errors = n.failures.map((f) => ({ retailerId: f.sku, message: f.message }));
+        db.syncRuns.unshift({ id: uid('sr'), catalogId, at: now(), kind: 'batch', ok: n.stock, failed: errors.length, retried: 0,
+          detail: `Stock update: ${n.stock} sent to Meta with items_batch${n.pending ? ` · ${n.pending} still processing` : ''}${local ? ` · ${local} kept in 3Dolphins only (not on Meta)` : ''}${errors.length ? ` · ${errors.length} refused by Meta` : ''}`, by: actor });
         audit(db, actor, 'Updated stock', `${c.name} · ${items.length} ${items.length === 1 ? 'product' : 'products'}`);
-        return { sent: batch.ok, local, errors: batch.errors };
+        return { sent: n.stock, local, errors };
       });
     },
 
@@ -496,13 +557,24 @@ function makeActions(networkId: string, actor: string) {
  *  (lib/coex/commerce.js on the service, real Meta reads). */
 /** `sharedBy`: the owner's name when another business shared the catalog with this one as a partner; null when owned. */
 export interface MetaCatalog { id: string; name: string; vertical: string | null; productCount: number; sharedBy?: string | null }
-export interface MetaProduct { sku: string; title: string; description: string; price: string; currency: string | null; availability: string; condition: string; brand: string; category: string; link: string; imageUrl: string }
+export interface MetaProduct { sku: string; title: string; description: string; price: string; currency: string | null; availability: string; condition: string; brand: string; category: string; link: string; imageUrl: string; reviewStatus?: string | null }
 const metaBase = (networkId: string) => `/api/console/networks/${networkId}/commerce/meta-catalogs`;
 /** `source`: 'mbe' when the network connected its own business (Commerce → Meta business), 'partner' for 3Dolphins' shared one. */
 export const listMetaCatalogs = (networkId: string) => api<{ source?: 'mbe' | 'partner'; business: { id: string; name: string | null }; rows: MetaCatalog[] }>('GET', metaBase(networkId));
 /** "New catalog": create the e-commerce catalog on Meta first (admins), so the console's catalog has its Meta catalog from the start. */
 export const createMetaCatalog = (networkId: string, name: string) => api<MetaCatalog>('POST', metaBase(networkId), { name });
 export const listMetaProducts = (networkId: string, catalogId: string) => api<{ catalog: MetaCatalog; rows: MetaProduct[] }>('GET', `${metaBase(networkId)}/${encodeURIComponent(catalogId)}/products`);
+/** The service's answer for an items_batch upload (lib/coex/commerce.js publishItems / batchResult). `ok`: true, false (with Meta's
+ *  message) or null (Meta still running the batch). */
+export interface BatchResult {
+  state: 'finished' | 'processing' | 'error'; handle: string | null;
+  results: { sku: string; method: 'update' | 'stock' | 'delete'; ok: boolean | null; message?: string; transient?: boolean }[];
+  blocked: { sku: string; reasons: string[] }[]; warnings: { sku: string; message: string }[]; sent?: string[];
+}
+type BatchBody = { items?: ReturnType<typeof itemOf>[]; stock?: { sku: string; inventory: number | null; availability: string }[]; deletes?: string[] };
+export const sendItemsBatch = (networkId: string, metaCatalogId: string, body: BatchBody) => api<BatchResult>('POST', `${metaBase(networkId)}/${encodeURIComponent(metaCatalogId)}/items-batch`, body);
+export const readBatch = (networkId: string, metaCatalogId: string, handle: string, skus: string[]) =>
+  api<BatchResult>('GET', `${metaBase(networkId)}/${encodeURIComponent(metaCatalogId)}/batches/${encodeURIComponent(handle)}?skus=${encodeURIComponent(skus.join(','))}`);
 /** A failed Meta read as a CommerceError the dialogs can show. */
 export const metaFailure = (e: unknown) => new CommerceError('meta_error', e instanceof ApiError && e.message && e.code !== 'internal' ? e.message : 'Meta could not be reached. Try again in a moment.');
 

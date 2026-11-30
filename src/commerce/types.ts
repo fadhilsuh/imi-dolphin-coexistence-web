@@ -107,6 +107,8 @@ export interface FeedUpload {
 export interface BatchSession {
   id: string; catalogId: string; at: string; handle: string; fields: string[]; requests: number; ok: number;
   errors: { retailerId: string; message: string }[]; by: string;
+  /** SKUs whose result Meta had not given yet (the next sync reads it by handle). */
+  pending?: string[];
 }
 
 export interface SyncRun { id: string; catalogId: string; at: string; kind: 'publish' | 'sync' | 'retry' | 'import' | 'pull' | 'feed' | 'batch'; ok: number; failed: number; retried: number; detail: string; by: string }
