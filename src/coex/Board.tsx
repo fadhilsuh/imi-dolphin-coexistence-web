@@ -146,12 +146,21 @@ export function AddMember({ networkId, onClose, onAdded }: { networkId: string; 
   </form></Dialog>;
 }
 
-interface MemberData { member: Row & { disconnectReasonText: string | null; failed_step: string | null; phone_activity_at: string | null; connected_at: string | null }; history: { at: string; kind: string; before: string | null; after: string | null; reason: string | null }[]; link: { created_at: string; expires_at: string; replaced_at: string | null } | null }
+/** What removing a member did on Meta (lib/coex/members.js unlinkOnMeta). */
+interface MetaUnlink { at: string; state: 'done' | 'partial' | 'skipped'; reason?: 'never_connected' | 'account_in_use'; steps: { name: string; ok: boolean; error?: string }[] }
+const OWNER_STEPS = 'Only the owner can end the number’s own link: in WhatsApp Business, Settings, Account, Business Platform, Disconnect Account.';
+const unlinkText = (u: MetaUnlink) => u.state === 'done' ? 'InMotion’s access to this number’s WhatsApp account on Meta has ended: its messages no longer come to 3Dolphins.'
+  : u.reason === 'account_in_use' ? 'Access on Meta is kept: another number in 3Dolphins uses the same WhatsApp account.'
+  : u.reason === 'never_connected' ? 'The number never connected to Meta, so there is nothing to end there.'
+  : 'Meta did not complete every step, so InMotion may still have access on Meta.';
+const STEP_NAME = (n: string) => (n === 'webhooks_stopped' ? 'Stop messages to 3Dolphins' : n.startsWith('access_removed') ? 'Remove InMotion’s access' : n);
+
+interface MemberData { member: Row & { disconnectReasonText: string | null; failed_step: string | null; phone_activity_at: string | null; connected_at: string | null; meta_unlink: MetaUnlink | null; meta_unlinked_at: string | null }; history: { at: string; kind: string; before: string | null; after: string | null; reason: string | null }[]; link: { created_at: string; expires_at: string; replaced_at: string | null } | null }
 
 export function Member() {
   const { networkId, role, network } = useNet(); const { memberId = '' } = useParams();
   const { data, failed, reload } = useLoad<MemberData>(`/api/console/networks/${networkId}/members/${memberId}`);
-  const [confirm, setConfirm] = useState<'resend' | 'remove' | null>(null); const [removedText, setRemovedText] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<'resend' | 'remove' | null>(null); const [removedText, setRemovedText] = useState<string | null>(null); const [retrying, setRetrying] = useState(false);
   const showLinks = !!useLoad<{ showLinks: boolean }>('/api/console/config').data?.showLinks;
   const { toast, node } = useToast();
   useTitle(data ? `${data.member.owner_name} · ${network.name} · 3Dolphins` : '3Dolphins');
@@ -159,7 +168,7 @@ export function Member() {
   if (!data) return <Loading />;
   const m = data.member; const num = m.number || 'their number';
   const act = async () => {
-    if (confirm === 'remove') { await api('DELETE', `/api/console/networks/${networkId}/members/${m.id}`); setRemovedText(`${num} is removed from ${network.name}. To end the connection, the owner opens WhatsApp Business, Settings, Account, Business Platform, and chooses Disconnect Account.`); } // MSG-30
+    if (confirm === 'remove') { await api('DELETE', `/api/console/networks/${networkId}/members/${m.id}`); setRemovedText(`${num} is removed from ${network.name}.`); } // MSG-30
     else { await api('POST', `/api/console/networks/${networkId}/members/${m.id}/resend`); toast(m.state === 'disconnected' ? `Reconnect link sent to ${m.owner_email}.` : `New invitation sent to ${m.owner_email}.`); }
     setConfirm(null); reload();
   };
@@ -180,6 +189,13 @@ export function Member() {
           <button className="btn btn-secondary btn-danger" onClick={() => setConfirm('remove')}>Remove member</button></div>}
       </header>
       {removedText && <p className="alert alert-info" role="status">{removedText}</p>}
+      {m.state === 'removed' && m.meta_unlink && <section className={`alert ${m.meta_unlink.state === 'partial' ? 'alert-warning' : 'alert-info'} meta-unlink`} aria-label="On Meta">
+        <strong>{unlinkText(m.meta_unlink)}</strong>
+        {m.meta_unlink.state === 'partial' && <ul className="unlink-steps">{m.meta_unlink.steps.map((x, i) => <li key={i}>{x.ok ? '✓' : '✗'} {STEP_NAME(x.name)}{x.error ? `: ${x.error}` : ''}</li>)}</ul>}
+        {m.meta_unlink.reason !== 'never_connected' && <span>{OWNER_STEPS}</span>}
+        {m.meta_unlink.state === 'partial' && role === 'admin' && <button className="btn btn-secondary btn-sm" disabled={retrying}
+          onClick={async () => { setRetrying(true); try { const u = await api<MetaUnlink>('POST', `/api/console/networks/${networkId}/members/${m.id}/meta-unlink`); toast(u.state === 'done' ? 'Access on Meta ended.' : 'Meta still did not complete every step.'); } catch { toast('Not done. Try again.'); } setRetrying(false); reload(); }}>Try again</button>}
+      </section>}
       {showLinks && role === 'admin' && ['invited', 'disconnected'].includes(m.state) && <section className="panel link-panel" aria-labelledby="m-link">
         <div><h2 id="m-link" className="h2">{m.state === 'disconnected' ? 'Reconnect link' : 'Invitation link'}</h2>
           <p className="hint">The same link as in the email to {m.owner_email}. Anyone with it can connect this member's number, so send it only to the owner.</p></div>
@@ -207,7 +223,7 @@ export function Member() {
         </div>
       </div>
       {confirm && <Dialog title={confirm === 'remove' ? 'Remove member' : m.state === 'disconnected' ? 'Send reconnect link' : 'Send new invitation'} onClose={() => setConfirm(null)}>
-        <p>{confirm === 'remove' ? `Remove ${m.owner_name} (${num}) from ${network.name}? From now on no messages are stored for this number. This cannot be undone.`
+        <p>{confirm === 'remove' ? `Remove ${m.owner_name} (${num}) from ${network.name}? From now on no messages are stored for this number, and InMotion’s access to its WhatsApp account on Meta ends. This cannot be undone. ${OWNER_STEPS}`
           : m.state === 'disconnected' ? `Send ${m.owner_name} a new link to reconnect ${num}? The current link stops working.` : `Send a new invitation to ${m.owner_name}? The current link stops working.`}</p>
         <div className="row-end"><button className="btn btn-secondary" onClick={() => setConfirm(null)}>Cancel</button>
           <button className="btn btn-primary" onClick={act}>{confirm === 'remove' ? 'Remove member' : m.state === 'disconnected' ? 'Send reconnect link' : 'Send new invitation'}</button></div></Dialog>}
