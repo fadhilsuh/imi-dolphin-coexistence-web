@@ -649,6 +649,8 @@ input::placeholder, textarea::placeholder { color: var(--text-muted); }
 .chat-product { display: flex; align-items: center; gap: 6px; } /* a product message's summary under its text */
 .chat-file { display: inline-flex; gap: 6px; align-items: center; color: var(--text-muted); }
 .chat-time { display: block; text-align: right; margin-top: 2px; font-size: 11px; line-height: 14px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.chat-failed { display: flex; align-items: flex-start; gap: 4px; max-width: 360px; margin: 4px 0 0; font-size: 12px; line-height: 16px; color: var(--text-danger); text-align: right; }
+.chat-failed svg { flex: none; margin-top: 1px; }
 
 /* A product message stays a light card, so product names and prices read like the catalog. */
 .chat-product .chat-bubble, .chat-platform.chat-product .chat-bubble { background: var(--bg-surface); color: var(--text-default); box-shadow: 0 0 0 1px var(--border-subtle), 0 1px 2px rgb(15 23 42 / 0.04);

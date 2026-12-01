@@ -131,7 +131,10 @@ export function AccessDialog({ networkId, network, conversationId, onClose, onOp
 }
 
 interface Item { kind: 'message' | 'held'; at: string; source?: string; label?: string; text?: string | null; caption?: string | null; type?: string; imported?: boolean; holder?: string;
-  order?: ThreadOrder | null; referredProduct?: { catalogId: string | null; sku: string } | null }
+  order?: ThreadOrder | null; referredProduct?: { catalogId: string | null; sku: string } | null;
+  /** Sent from 3Dolphins: Meta's last delivery status, and its error when it failed. */
+  delivery?: 'sent' | 'delivered' | 'read' | 'failed' | null; deliveryError?: { code: number | null; title: string | null } | null }
+const DELIVERY: Record<string, string> = { sent: 'Sent', delivered: 'Delivered', read: 'Read' };
 interface Thread { conversation: { id: string; customerNumber: string | null; customerLast4: string; customerName: string | null; holder: string; holdUntil: string | null; ownerLastPhoneAt: string | null; member: { owner: string; state: string; kind?: 'member' | 'channel' } };
   window: { open: boolean; endsAt: string | null }; access: { endsAt: string }; replies: { on: boolean; takeovers: boolean; sendRule: boolean }; items: Item[] }
 
@@ -194,7 +197,8 @@ export function ConversationView() {
           : it.type === 'text' || (it.type === 'interactive' && (it.text || it.caption)) ? (it.text && <p>{it.text}</p>)
           : <p className="chat-file"><Icon name={it.type === 'unsupported' ? 'alert' : 'download'} size={14} />{it.type === 'unsupported' ? 'Message type not supported' : `${it.type} · file not shown`}</p>}
         {it.caption && <p className={`chat-caption${it.type === 'interactive' ? ' chat-product' : ''}`}>{it.type === 'interactive' && <Icon name="tag" size={12} />}{it.caption}</p>}
-        <time className="chat-time" dateTime={it.at}>{clock(it.at)}</time></div></li>);
+        <time className="chat-time" dateTime={it.at}>{clock(it.at)}{it.delivery && DELIVERY[it.delivery] && <span className="chat-delivery"> · {DELIVERY[it.delivery]}</span>}</time></div>
+      {it.delivery === 'failed' && <p className="chat-failed" role="note"><Icon name="alert" size={13} /><span>Not delivered. WhatsApp said: {it.deliveryError?.title || 'no reason given'}{it.deliveryError?.code ? ` (${it.deliveryError.code})` : ''}.</span></p>}</li>);
   });
   const name = !ended && c.customerName ? c.customerName : `Customer …${c.customerLast4}`;
   const initials = !ended && c.customerName ? c.customerName.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase() : null;
