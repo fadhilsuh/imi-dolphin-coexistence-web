@@ -65,7 +65,7 @@ function NewCatalog({ onClose, onDone }: { onClose: () => void; onDone: (id: str
   const [source, setSource] = useState<Source>('manual'); const [metaId, setMetaId] = useState(''); const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null);
   const usedMeta = new Map(db.catalogs.filter((c) => c.metaCatalogId && c.status === 'active').map((c) => [c.metaCatalogId!, c.name]));
   // The catalogs the business can reach on Meta: read from Meta through the service when the Catalog API step opens.
-  const [meta, setMeta] = useState<{ source?: 'mbe' | 'partner'; business: { name: string | null }; rows: MetaCatalog[] } | null>(null); const [metaError, setMetaError] = useState<string | null>(null);
+  const [meta, setMeta] = useState<{ source?: 'mbe' | 'client' | 'partner'; business: { name: string | null }; rows: MetaCatalog[] } | null>(null); const [metaError, setMetaError] = useState<string | null>(null);
   const loadMeta = useCallback(async () => { setMetaError(null); try { setMeta(await listMetaCatalogs(networkId)); } catch (e) { setMetaError(metaFailure(e).message); } }, [networkId]);
   useEffect(() => { if (step === 3 && source === 'catalog_api' && !meta) loadMeta(); }, [step, source, meta, loadMeta]);
   const create = async () => {

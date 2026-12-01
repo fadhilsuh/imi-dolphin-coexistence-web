@@ -15,7 +15,9 @@ import { WhatsAppMark } from '../components/WhatsAppMark';
 export interface Channel {
   id: string; name: string; branch: string | null; state: 'connecting' | 'connected' | 'failed' | 'disconnected'; isDefault: boolean;
   number: string | null; verifiedName: string | null; nameStatus: string | null; quality: string | null; messagingLimit: string | null;
-  wabaId: string | null; phoneNumberId: string | null; businessId: string | null; catalogAccess: boolean; failedStep: string | null; failedReason: string | null;
+  wabaId: string | null; phoneNumberId: string | null; businessId: string | null; catalogAccess: boolean;
+  /** Its business's token is kept: as the default for commerce, the network's catalogs are made in that business on Meta. */
+  catalogBusiness?: boolean; failedStep: string | null; failedReason: string | null;
   createdBy: string; createdAt: string; connectedAt: string | null; disconnectedAt: string | null; checkedAt: string | null;
 }
 
@@ -138,6 +140,43 @@ export function ConnectDialog({ networkId, sendingSystem, channel, onClose, onDo
   </form></Dialog>;
 }
 
+/**
+ * "Allow catalogs" on a connected number: the service prepares a Meta window for the same number with the "Messages and catalog"
+ * config; its business's token is kept when the admin picks the same WhatsApp account. The number stays connected meanwhile.
+ */
+function AllowCatalogsDialog({ networkId, channel, onClose, onDone }: { networkId: string; channel: Channel; onClose: () => void; onDone: () => void }) {
+  const [launch, setLaunch] = useState<Launch | null>(null); const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    api<{ launch: Launch }>('POST', `/api/console/networks/${networkId}/channels/${channel.id}/catalog-access`)
+      .then((r) => { if (!live) return; setLaunch(r.launch); loadSdk(r.launch).catch(() => {}); })
+      .catch((e) => { if (live) setError((e as ApiError).message || 'Could not start. Try again.'); });
+    return () => { live = false; };
+  }, [networkId, channel.id]);
+  const go = async () => {
+    if (!launch) return; setError(null); setBusy(true);
+    const outcome = await openSignup(launch);
+    if (outcome.kind === 'blocked') { setBusy(false); return setError('The browser blocked Meta’s window. Allow pop-ups for this site, then press the button again.'); }
+    if (outcome.kind === 'closed') { setBusy(false); return setError('Meta’s window closed before the end. Press the button to try again.'); }
+    try {
+      await api('POST', '/api/complete', { sessionId: launch.sessionId, code: outcome.code, waba_id: outcome.wabaId, phone_number_id: outcome.phoneNumberId, business_id: outcome.businessId, flow_event: outcome.event });
+    } catch { /* the number's page says whether catalogs were allowed */ }
+    onDone();
+  };
+  return <Dialog title={`Allow catalogs for ${channel.name}`} onClose={onClose}><div className="cn">
+    <p>New catalogs are then created in this number’s business portfolio on Meta, and products are sent from there.</p>
+    <ol className="cn-steps">
+      <li>Sign in with Facebook and choose the business that owns {channel.number || 'this number'}.</li>
+      <li>Pick the same WhatsApp Business Account and number.</li>
+      <li>Allow 3Dolphins to manage the business’s catalogs.</li>
+    </ol>
+    <p className="hint">The number stays connected. Messages are not interrupted.</p>
+    {error && <p className="field-error" role="alert">{error}</p>}
+    <div className="cn-foot"><button className="btn btn-secondary" onClick={onClose} disabled={busy}>Cancel</button>
+      <button className="btn btn-primary" onClick={go} disabled={busy || !launch} aria-busy={busy || undefined}>{busy ? 'Connecting…' : 'Continue with Facebook'}</button></div>
+  </div></Dialog>;
+}
+
 // ---- Channel page -----------------------------------------------------------------------------------------------------
 
 export function ChannelPage() {
@@ -145,7 +184,7 @@ export function ChannelPage() {
   const path = `/api/console/networks/${networkId}/channels/${channelId}`;
   const { data: c, failed, reload, setData } = useLoad<Channel>(`${path}?refresh=1`);
   const settings = useLoad<{ sendingSystem: string | null }>(`/api/console/networks/${networkId}/settings`);
-  const { toast, node } = useToast(); const [dialog, setDialog] = useState<'connect' | 'rename' | 'branch' | 'disconnect' | null>(null);
+  const { toast, node } = useToast(); const [dialog, setDialog] = useState<'connect' | 'rename' | 'branch' | 'disconnect' | 'catalogs' | null>(null);
   useTitle(c ? `${c.name} · ${network.name} · 3Dolphins` : '3Dolphins');
   if (failed) return <LoadError view="the number" retry={reload} />;
   if (!c) return <Loading />;
@@ -190,6 +229,11 @@ export function ChannelPage() {
             {c.isDefault ? <span className="badge">Default</span> : admin && c.state === 'connected' ? <button className="btn btn-secondary btn-sm" onClick={() => patch({ isDefault: true }, 'Default number changed.')}>Make default</button> : <span className="muted">No</span>}</Row>
           <Row label="Used for" hint={c.catalogAccess ? 'This number can sell from a catalog and send product messages.' : 'This number sends and receives messages only.'}>
             {c.catalogAccess ? 'Messages and catalog' : 'Messages only'}</Row>
+          {c.state === 'connected' && <Row label="Catalogs on Meta" hint={c.catalogBusiness
+            ? (c.isDefault ? 'New catalogs are created in this number’s business portfolio.' : 'Made the default for commerce, new catalogs are created in this number’s business portfolio.')
+            : 'Allow catalogs so new catalogs are created in this number’s business portfolio, not in 3Dolphins’.'}>
+            {c.catalogBusiness ? <span className="badge badge-connected">In its business</span>
+              : admin ? <button className="btn btn-secondary btn-sm" onClick={() => setDialog('catalogs')}>Allow catalogs</button> : <span className="muted">Not allowed</span>}</Row>}
           <Row label="Connected">{c.connectedAt ? `${timeText(c.connectedAt)} by ${c.createdBy}` : <span className="muted">Not yet</span>}</Row>
           {off && <Row label="Disconnected">{c.disconnectedAt ? timeText(c.disconnectedAt) : ''}</Row>}
         </div>
@@ -197,6 +241,11 @@ export function ChannelPage() {
     </div>
     {!off && <ChannelCatalogSection path={path} networkId={networkId} admin={admin} connected={c.state === 'connected'} wabaId={c.wabaId} toast={toast} />}
 
+    {dialog === 'catalogs' && <AllowCatalogsDialog networkId={networkId} channel={c} onClose={() => setDialog(null)} onDone={async () => {
+      setDialog(null);
+      try { const fresh = await api<Channel>('GET', `${path}?refresh=1`); setData(fresh);
+        toast(fresh.catalogBusiness ? 'Catalogs allowed. New catalogs are created in this number’s business.' : 'Meta did not give catalog access. Choose the same WhatsApp account and allow catalogs.'); }
+      catch { reload(); } }} />}
     {dialog === 'connect' && <ConnectDialog networkId={networkId} sendingSystem={settings.data?.sendingSystem ?? null} channel={c} onClose={() => setDialog(null)} onDone={reload} />}
     {(dialog === 'rename' || dialog === 'branch') && <TextDialog title={dialog === 'rename' ? 'Rename the channel' : 'Change the branch'} label={dialog === 'rename' ? 'Name' : 'Branch'}
       current={(dialog === 'rename' ? c.name : c.branch) || ''} required={dialog === 'rename'} onClose={() => setDialog(null)}

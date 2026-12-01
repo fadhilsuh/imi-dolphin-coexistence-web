@@ -560,7 +560,7 @@ export interface MetaCatalog { id: string; name: string; vertical: string | null
 export interface MetaProduct { sku: string; title: string; description: string; price: string; currency: string | null; availability: string; condition: string; brand: string; category: string; link: string; imageUrl: string; reviewStatus?: string | null }
 const metaBase = (networkId: string) => `/api/console/networks/${networkId}/commerce/meta-catalogs`;
 /** `source`: 'mbe' when the network connected its own business (Commerce → Meta business), 'partner' for 3Dolphins' shared one. */
-export const listMetaCatalogs = (networkId: string) => api<{ source?: 'mbe' | 'partner'; business: { id: string; name: string | null }; rows: MetaCatalog[] }>('GET', metaBase(networkId));
+export const listMetaCatalogs = (networkId: string) => api<{ source?: 'mbe' | 'client' | 'partner'; business: { id: string; name: string | null }; rows: MetaCatalog[] }>('GET', metaBase(networkId));
 /** "New catalog": create the e-commerce catalog on Meta first (admins), so the console's catalog has its Meta catalog from the start. */
 export const createMetaCatalog = (networkId: string, name: string) => api<MetaCatalog>('POST', metaBase(networkId), { name });
 export const listMetaProducts = (networkId: string, catalogId: string) => api<{ catalog: MetaCatalog; rows: MetaProduct[] }>('GET', `${metaBase(networkId)}/${encodeURIComponent(catalogId)}/products`);
