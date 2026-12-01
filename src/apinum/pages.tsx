@@ -9,6 +9,7 @@ import { Dialog } from '../shell/Shell';
 import { timeText } from '../lib/time';
 import { LoadError, Loading, useLoad, useNet, useTitle, useToast } from '../coex/common';
 import { loadSdk, openSignup, type Launch } from '../owner/meta';
+import { listMetaCatalogs, type MetaCatalog } from '../commerce/store';
 import { WhatsAppMark } from '../components/WhatsAppMark';
 
 export interface Channel {
@@ -194,6 +195,7 @@ export function ChannelPage() {
         </div>
       </section>
     </div>
+    {!off && <ChannelCatalogSection path={path} networkId={networkId} admin={admin} connected={c.state === 'connected'} wabaId={c.wabaId} toast={toast} />}
 
     {dialog === 'connect' && <ConnectDialog networkId={networkId} sendingSystem={settings.data?.sendingSystem ?? null} channel={c} onClose={() => setDialog(null)} onDone={reload} />}
     {(dialog === 'rename' || dialog === 'branch') && <TextDialog title={dialog === 'rename' ? 'Rename the channel' : 'Change the branch'} label={dialog === 'rename' ? 'Name' : 'Branch'}
@@ -204,6 +206,74 @@ export function ChannelPage() {
       <div className="row-end"><button className="btn btn-secondary" onClick={() => setDialog(null)}>Cancel</button><button className="btn btn-primary btn-danger" onClick={disconnect}>Disconnect</button></div></Dialog>}
     {node}
   </section>;
+}
+
+// ---- The number's catalog on Meta ------------------------------------------------------------------------------------------
+
+interface LinkedCatalog { catalog: { id: string; name: string | null } | null; wabaId: string }
+
+/**
+ * The catalog Meta has connected to the number's WhatsApp Business Account: product messages and Share products in chats use it.
+ * Admins connect, change or remove it here (GET/PUT/DELETE …/channels/:id/catalog), instead of in WhatsApp Manager.
+ */
+export function ChannelCatalogSection({ path, networkId, admin, connected, wabaId, toast }: { path: string; networkId: string; admin: boolean; connected: boolean; wabaId: string | null; toast: (t: string) => void }) {
+  const { data, failed, reload, setData } = useLoad<LinkedCatalog>(connected ? `${path}/catalog` : null);
+  const [dialog, setDialog] = useState<'pick' | 'remove' | null>(null);
+  const [busy, setBusy] = useState(false);
+  const linked = data?.catalog || null;
+  const remove = async () => {
+    setBusy(true);
+    try { setData(await api<LinkedCatalog>('DELETE', `${path}/catalog`)); toast('Catalog removed from the number.'); setDialog(null); }
+    catch (e) { toast((e as ApiError).message || 'Not removed.'); } finally { setBusy(false); }
+  };
+  return <section className="set-section" aria-labelledby="ch-cat">
+    <header className="set-head"><span className="set-head-icon" aria-hidden="true"><Icon name="cart" /></span>
+      <div className="set-head-text"><h2 id="ch-cat" className="h2">Catalog</h2>
+        <p className="hint">Products sent from this number’s chats come from this catalog on Meta.</p></div>
+      {admin && connected && data && <div className="set-head-action"><button className={`btn ${linked ? 'btn-secondary btn-sm' : 'btn-primary btn-sm'}`} onClick={() => setDialog('pick')}>{linked ? 'Change' : 'Connect catalog'}</button></div>}</header>
+    <div className="set-body">
+      {!connected ? <p className="muted">Connect the number first, then a catalog can be connected to it.</p>
+        : failed ? <LoadError view="the catalog" retry={reload} />
+        : !data ? <Loading />
+        : linked ? <Row label={linked.name || 'Catalog'} hint="Connected on Meta"><span className="mono">{linked.id}</span>{admin && <button className="btn btn-secondary btn-sm" onClick={() => setDialog('remove')}>Remove</button>}</Row>
+        : <p className="muted">No catalog is connected, so products can’t be sent from this number yet.{!admin && ' An admin connects one.'}</p>}
+      {connected && wabaId && <p className="hint set-intro">Meta allows one catalog per WhatsApp Business Account: every number in account <span className="mono">{wabaId}</span> uses it.</p>}
+    </div>
+    {dialog === 'pick' && <PickCatalogDialog networkId={networkId} current={linked?.id || null} onClose={() => setDialog(null)}
+      onSave={async (catalogId) => { const out = await api<LinkedCatalog>('PUT', `${path}/catalog`, { catalogId }); setData(out); toast(`${out.catalog?.name || 'The catalog'} is connected.`); setDialog(null); }} />}
+    {dialog === 'remove' && linked && <Dialog title={`Remove ${linked.name || 'the catalog'}?`} onClose={() => setDialog(null)}>
+      <p>Numbers in this WhatsApp account stop sending products from it. The catalog and its products stay on Meta.</p>
+      <div className="row-end"><button className="btn btn-secondary" onClick={() => setDialog(null)} disabled={busy}>Cancel</button>
+        <button className="btn btn-primary btn-danger" onClick={remove} disabled={busy} aria-busy={busy || undefined}>Remove</button></div></Dialog>}
+  </section>;
+}
+
+function PickCatalogDialog({ networkId, current, onClose, onSave }: { networkId: string; current: string | null; onClose: () => void; onSave: (catalogId: string) => Promise<void> }) {
+  const [rows, setRows] = useState<MetaCatalog[] | null>(null); const [loadError, setLoadError] = useState<string | null>(null);
+  const [pick, setPick] = useState<string | null>(current); const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    listMetaCatalogs(networkId).then((r) => { if (live) setRows(r.rows); }).catch((e) => { if (live) setLoadError((e as ApiError).message || 'Couldn’t read the catalogs from Meta.'); });
+    return () => { live = false; };
+  }, [networkId]);
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault(); if (!pick) return; setError(null); setBusy(true);
+    try { await onSave(pick); } catch (err) { setError((err as ApiError).message || 'Not connected. Try again.'); setBusy(false); }
+  };
+  return <Dialog title={current ? 'Change the catalog' : 'Connect a catalog'} onClose={onClose}><form className="cn" onSubmit={save}>
+    {loadError ? <p className="field-error" role="alert">{loadError}</p>
+      : !rows ? <Loading />
+      : !rows.length ? <p className="muted">There are no catalogs on Meta yet. <Link to={`/n/${networkId}/commerce/catalogs`}>Create one in Catalogs</Link>, then connect it here.</p>
+      : <div className="cn-options" role="radiogroup" aria-label="Catalog">{rows.map((c) =>
+        <button key={c.id} type="button" role="radio" aria-checked={pick === c.id} className={`cn-option${pick === c.id ? ' is-on' : ''}`} onClick={() => setPick(c.id)}>
+          <span className="cn-option-icon"><Icon name="grid" size={18} /></span>
+          <span className="cn-option-text"><b>{c.name}</b><span>{c.productCount === 1 ? '1 product' : `${c.productCount.toLocaleString('en-US')} products`}{c.sharedBy && ` · shared by ${c.sharedBy}`}{c.id === current && ' · connected now'}</span></span>
+          <span className="cn-radio" aria-hidden="true" />
+        </button>)}</div>}
+    {error && <p className="field-error" role="alert">{error}</p>}
+    <div className="cn-foot"><button type="button" className="btn btn-secondary" onClick={onClose} disabled={busy}>Cancel</button>
+      <button className="btn btn-primary" disabled={busy || !pick || pick === current} aria-busy={busy || undefined}>{busy ? 'Connecting…' : 'Connect'}</button></div>
+  </form></Dialog>;
 }
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {

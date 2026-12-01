@@ -25,7 +25,7 @@ export function ChatCatalogBlock({ networkId, conversationId, onShare }: { netwo
     {failed ? <p className="muted">Couldn’t read the catalog from Meta. <button type="button" className="btn-link" onClick={reload}>Retry</button></p>
       : !data ? <p className="muted">Reading the catalog from Meta…</p>
       : data.catalog ? <p>From <b>{data.catalog.name || data.catalog.id}</b> · {data.rows.length} {data.rows.length === 1 ? 'product' : 'products'}</p>
-      : <p className="muted">No catalog is connected to this number’s WhatsApp account. Connect one in WhatsApp Manager, then products can be shared here.</p>}
+      : <p className="muted">No catalog is connected to this number’s WhatsApp account. An admin connects one on the number’s page (Settings → WhatsApp Business API).</p>}
     {data?.catalog && onShare && <div className="chat-actions"><button type="button" className="btn btn-secondary btn-sm" onClick={onShare}><Icon name="tag" size={14} />Share products</button></div>}
   </section>;
 }
@@ -73,7 +73,7 @@ export function ShareFromMeta({ networkId, conversationId, contact, business, wi
     <section className="panel compose" aria-label="Compose">
       {failed ? <div className="alert alert-danger"><strong>Couldn’t read the catalog from Meta.</strong><button type="button" className="btn btn-secondary btn-sm" onClick={reload}>Retry</button></div>
         : !data ? <div aria-busy="true"><span className="sr-only" role="status">Reading the catalog from Meta</span><div className="skeleton" style={{ height: 120 }} /></div>
-        : !data.catalog ? <div className="alert alert-warning"><strong>No catalog is connected to this number’s WhatsApp account.</strong><span>Connect one in WhatsApp Manager (Catalog), then share products here.</span></div>
+        : !data.catalog ? <div className="alert alert-warning"><strong>No catalog is connected to this number’s WhatsApp account.</strong><span>An admin connects one on the number’s page, in Settings → WhatsApp Business API.</span></div>
         : <span className="sub">From Meta catalog <b>{data.catalog.name || data.catalog.id}</b></span>}
       <div className="seg" role="radiogroup" aria-label="Message type">{KINDS.map((x) =>
         <button key={x.kind} type="button" role="radio" aria-checked={kind === x.kind} className={`seg-btn${kind === x.kind ? ' is-on' : ''}`} onClick={() => { setKind(x.kind); if (picked.length > x.max) setPicked(picked.slice(0, x.max)); }}>{x.label}</button>)}</div>
