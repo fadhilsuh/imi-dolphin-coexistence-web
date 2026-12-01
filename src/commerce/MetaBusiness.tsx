@@ -13,6 +13,9 @@ import { loadSdk, openBusinessLogin, type MbeLaunch } from '../owner/meta';
 export interface MetaConnection {
   state: 'none' | 'connecting' | 'connected' | 'failed' | 'disconnected'; enabled: boolean; externalBusinessId?: string;
   business?: { id: string; name: string | null } | null;
+  /** The install's Facebook Page and Instagram account as Meta last described them (names are null when Meta did not say). */
+  page?: { id: string; name: string | null; username: string | null; link: string } | null;
+  instagram?: { id: string; username: string | null; name: string | null; followers: number | null; link: string | null } | null;
   assets?: { catalogId: string | null; pageId: string | null; igProfileId: string | null; pixelId: string | null; commerceMerchantSettingsId: string | null };
   features?: { name: string | null; type: string | null; instanceId: string | null }[];
   failedReason?: string | null; connectedBy?: string | null; connectedAt?: string | null; disconnectedAt?: string | null; checkedAt?: string | null; manageUrl?: string | null;
@@ -47,8 +50,8 @@ export function MetaBusiness() {
       <dl className="kv">
         <dt>Business ID</dt><dd><Id v={c.business?.id} /></dd>
         <dt>Catalog</dt><dd>{c.assets?.catalogId ? <span className="row"><Id v={c.assets.catalogId} /><Link className="owner-link" to={`/n/${networkId}/commerce/catalogs`}>Import it in Catalogs</Link></span> : <span className="muted">None chosen on Meta</span>}</dd>
-        <dt>Facebook Page</dt><dd><Id v={c.assets?.pageId} /></dd>
-        <dt>Instagram</dt><dd><Id v={c.assets?.igProfileId} /></dd>
+        <dt>Facebook Page</dt><dd>{c.page?.name ? <span className="row">{c.page.name}<Id v={c.page.id} /></span> : <Id v={c.assets?.pageId} />}</dd>
+        <dt>Instagram</dt><dd>{c.instagram?.username ? <span className="row">@{c.instagram.username}<Id v={c.instagram.id} /></span> : <Id v={c.assets?.igProfileId} />}</dd>
         <dt>Meta Pixel</dt><dd><Id v={c.assets?.pixelId} /></dd>
         <dt>Features</dt><dd>{c.features?.length ? c.features.map((f) => FEATURE[f.name || ''] || f.name).join(', ') : <span className="muted">None reported</span>}</dd>
         <dt>Connected</dt><dd>{c.connectedAt ? `${timeText(c.connectedAt)}${c.connectedBy ? ` by ${c.connectedBy}` : ''}` : ''}</dd>
@@ -75,8 +78,8 @@ export function MetaBusiness() {
   </section>;
 }
 
-/** Opens Meta's window from the press itself, then hands Meta's code and the attempt's nonce to the service. */
-function ConnectDialog({ networkId, launch, onClose, onDone }: { networkId: string; launch: MbeLaunch; onClose: () => void; onDone: (v: MetaConnection) => void }) {
+/** Opens Meta's window from the press itself, then hands Meta's code and the attempt's nonce to the service. Also used by Settings. */
+export function ConnectDialog({ networkId, launch, onClose, onDone }: { networkId: string; launch: MbeLaunch; onClose: () => void; onDone: (v: MetaConnection) => void }) {
   const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null);
   const go = async () => {
     setError(null); setBusy(true);
