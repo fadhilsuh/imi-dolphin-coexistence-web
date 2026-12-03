@@ -7,6 +7,7 @@ import { Dialog } from '../shell/Shell';
 import { useNet, useTitle, useToast } from '../coex/common';
 import { checkCatalog, readiness } from './quality';
 import { CommerceError, createMetaCatalog, listMetaCatalogs, listMetaProducts, metaFailure, useCommerce, type MetaCatalog } from './store';
+import { ApiError } from '../api/client';
 import type { Source } from './types';
 import { SOURCE_LABEL } from './types';
 import { ago, plural, Score } from './ui';
@@ -59,10 +60,14 @@ const SOURCES: { s: Source; title: string; text: string; tag?: string }[] = [
   { s: 'catalog_api', title: 'Catalog API', text: 'Connect a catalog you already have on Meta, import its products into 3Dolphins and keep them in sync.' },
 ];
 
+/** The service's code when Meta refuses to create a catalog because 3Dolphins is not an admin of the business. */
+const NOT_ALLOWED = 'catalog_create_not_allowed';
+
 function NewCatalog({ onClose, onDone }: { onClose: () => void; onDone: (id: string, then?: 'add' | 'import') => void }) {
   const { networkId } = useNet(); const { db, createCatalog } = useCommerce(networkId);
   const [step, setStep] = useState<1 | 2 | 3>(1); const [name, setName] = useState(''); const [currency, setCurrency] = useState('IDR');
   const [source, setSource] = useState<Source>('manual'); const [metaId, setMetaId] = useState(''); const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null);
+  const [notAllowed, setNotAllowed] = useState(false); // Meta refused: 3Dolphins is not an admin of the business, so only Catalog API works
   const usedMeta = new Map(db.catalogs.filter((c) => c.metaCatalogId && c.status === 'active').map((c) => [c.metaCatalogId!, c.name]));
   // The catalogs the business can reach on Meta: read from Meta through the service when the Catalog API step opens.
   const [meta, setMeta] = useState<{ source?: 'mbe' | 'client' | 'partner'; business: { name: string | null }; rows: MetaCatalog[] } | null>(null); const [metaError, setMetaError] = useState<string | null>(null);
@@ -79,11 +84,16 @@ function NewCatalog({ onClose, onDone }: { onClose: () => void; onDone: (id: str
       else {
         // Added by hand or from a file: the catalog is created on Meta first, then here with that Meta catalog.
         if (db.catalogs.some((c) => c.status === 'active' && c.name.trim().toLowerCase() === name.trim().toLowerCase())) throw new CommerceError('name_taken', 'A catalog with this name already exists.');
-        let mc; try { mc = await createMetaCatalog(networkId, name.trim()); } catch (e) { throw metaFailure(e); }
+        let mc; try { mc = await createMetaCatalog(networkId, name.trim()); }
+        catch (e) { throw e instanceof ApiError && e.code === NOT_ALLOWED ? new CommerceError(NOT_ALLOWED, e.message) : metaFailure(e); }
         const c = await createCatalog({ name, currency, source, metaCatalogId: mc.id, metaCatalogName: mc.name }); onDone(c.id, source === 'file' ? 'import' : 'add');
       }
-    } catch (e) { setError(e instanceof CommerceError ? e.message : 'Something went wrong. Try again.'); setBusy(false); }
+    } catch (e) {
+      setNotAllowed(e instanceof CommerceError && e.code === NOT_ALLOWED);
+      setError(e instanceof CommerceError ? e.message : 'Something went wrong. Try again.'); setBusy(false);
+    }
   };
+  const switchToCatalogApi = () => { setSource('catalog_api'); setError(null); setNotAllowed(false); setStep(3); };
   if (step === 1) return <Dialog title="New catalog" onClose={onClose}><form className="stack" onSubmit={(e) => { e.preventDefault(); if (!name.trim()) return setError('Give the catalog a name.'); setError(null); setStep(2); }}>
     <p className="step-of">Step 1 of {source === 'manual' || source === 'file' ? 2 : 3} · Name and currency</p>
     <div className="field"><label htmlFor="cn">Catalog name</label><input id="cn" value={name} onChange={(e) => setName(e.target.value)} placeholder="For example Prima Parts – Surabaya" autoFocus maxLength={80} /></div>
@@ -101,7 +111,9 @@ function NewCatalog({ onClose, onDone }: { onClose: () => void; onDone: (id: str
       </button>; })}</div>
     <p className="hint">A catalog has one primary source, so updates never conflict. You can change it later with a confirmation.</p>
     {(source === 'manual' || source === 'file') && <p className="hint">The catalog is also created on Meta, as an e-commerce catalog, so it can be connected to WhatsApp.</p>}
-    {error && <p className="field-error" role="alert">{error}</p>}
+    {error && notAllowed ? <div className="alert alert-danger" role="alert"><strong>{error}</strong>
+      <button type="button" className="btn btn-secondary" onClick={switchToCatalogApi}><Icon name="plug" />Use Catalog API</button></div>
+      : error && <p className="field-error" role="alert">{error}</p>}
     <div className="row-end"><button type="button" className="btn btn-secondary" onClick={() => setStep(1)}><Icon name="back" />Back</button>
       {source === 'manual' || source === 'file' ? <button className="btn btn-primary" disabled={busy} aria-busy={busy || undefined} onClick={create}>{source === 'file' ? 'Create and upload a file' : 'Create and add products'}</button>
         : <button className="btn btn-primary" onClick={() => setStep(3)}>Continue</button>}</div>

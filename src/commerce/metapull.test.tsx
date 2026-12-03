@@ -13,9 +13,11 @@ const item = (sku: string, title: string) => ({ sku, title, description: '', pri
 const CATALOGS = { business: { id: 'b1', name: 'InMotion Indonesia' }, rows: [{ id: 'm-parts', name: 'Real spare parts', vertical: 'commerce', productCount: 2 }, { id: 'm-empty', name: 'Empty one', vertical: 'commerce', productCount: 0 }, { id: 'm-shared', name: 'new_product_catalog', vertical: 'commerce', productCount: 1, sharedBy: 'Movon Digital House' }] };
 const PRODUCTS: Record<string, ReturnType<typeof item>[]> = { 'm-parts': [item('FLT-AIR-AV', 'Air filter Avanza'), item('SPK-IRD-K16', 'Iridium spark plug')], 'm-empty': [] };
 const posts: { url: string; body: unknown }[] = [];
-const stubMeta = (createFails = false) => vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+const NOT_ADMIN = 'Meta lets only an admin of the business create catalogs, and 3Dolphins is not one. Create the catalog in Meta Commerce Manager, then connect it here with Catalog API.';
+const stubMeta = (createFails: boolean | 'not_admin' = false) => vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
   if (init?.method === 'POST' && url.endsWith('/meta-catalogs')) {
     posts.push({ url, body: JSON.parse(String(init.body)) });
+    if (createFails === 'not_admin') return json(403, { error: { code: 'catalog_create_not_allowed', message: NOT_ADMIN } });
     return createFails ? json(502, { error: { code: 'meta_error', message: 'The catalog was not created on Meta. Meta said: Invalid parameter' } })
       : json(201, { id: '61599990001', name: 'Parts Surabaya', vertical: 'commerce', productCount: 0 });
   }
@@ -84,5 +86,17 @@ describe('Catalog API source: real Meta catalogs through the service', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('The catalog was not created on Meta. Meta said: Invalid parameter');
     const { result } = renderHook(() => useCommerce('n-meta'));
     expect(result.current.db.catalogs.some((c) => c.name === 'Will Fail')).toBe(false);
+  });
+
+  it('when 3Dolphins is not an admin of the business, the dialog explains it and offers Catalog API', async () => {
+    stubMeta('not_admin');
+    startManual('Not Admin');
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain(NOT_ADMIN);
+    fireEvent.click(within(alert).getByRole('button', { name: 'Use Catalog API' }));
+    expect(await screen.findByText('Real spare parts')).toBeTruthy(); // step 3: the catalogs the business can reach
+    expect(screen.queryByRole('alert')).toBeNull();
+    const { result } = renderHook(() => useCommerce('n-meta'));
+    expect(result.current.db.catalogs.some((c) => c.name === 'Not Admin')).toBe(false);
   });
 });
