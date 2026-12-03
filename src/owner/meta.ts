@@ -56,6 +56,28 @@ export async function openSignup(l: Launch): Promise<Outcome> {
   });
 }
 
+/** How to open Meta's sign-in for creating a catalog as an admin of the business (the service's catalog_create_not_allowed `login`). */
+export interface CatalogLogin { appId: string | null; graphVersion: string; configId: string | null; scope: string; simulated?: boolean }
+
+/**
+ * Facebook sign-in for "New catalog" in the number's own business: a Login for Business configuration when the service has one, else
+ * the permissions as a scope. Must be called from the press itself, like openSignup. response_type=code: the code goes to the service,
+ * so no Meta token reaches this page. A simulated service (dev only) skips Meta's window.
+ */
+export async function openCatalogLogin(l: CatalogLogin): Promise<MbeOutcome> {
+  if (l.simulated) return { kind: 'code', code: 'sim-login' };
+  try { await loadSdk(l); } catch { return { kind: 'blocked' }; }
+  const opened = Date.now();
+  return new Promise((resolve) => {
+    if (!window.FB) { resolve({ kind: 'blocked' }); return; }
+    window.FB.login((response: any) => {
+      const code = response && response.authResponse && response.authResponse.code;
+      // As in openSignup: an answer within 1.5 s without a code is taken as a blocked window, anything later as closed unfinished.
+      resolve(code ? { kind: 'code', code } : { kind: Date.now() - opened < 1500 ? 'blocked' : 'closed' });
+    }, { ...(l.configId ? { config_id: l.configId } : { scope: l.scope }), response_type: 'code', override_default_response_type: true });
+  });
+}
+
 /** What the service's POST …/commerce/meta-connection/launch returns for Meta Business Extension (lib/coex/mbe.js). */
 export interface MbeLaunch { nonce: string; appId: string | null; graphVersion: string; scope: string; extras: Record<string, unknown>; simulated?: boolean }
 export type MbeOutcome = { kind: 'code'; code: string } | { kind: 'closed' } | { kind: 'blocked' };

@@ -14,10 +14,16 @@ const CATALOGS = { business: { id: 'b1', name: 'InMotion Indonesia' }, rows: [{ 
 const PRODUCTS: Record<string, ReturnType<typeof item>[]> = { 'm-parts': [item('FLT-AIR-AV', 'Air filter Avanza'), item('SPK-IRD-K16', 'Iridium spark plug')], 'm-empty': [] };
 const posts: { url: string; body: unknown }[] = [];
 const NOT_ADMIN = 'Meta lets only an admin of the business create catalogs, and 3Dolphins is not one. Create the catalog in Meta Commerce Manager, then connect it here with Catalog API.';
-const stubMeta = (createFails: boolean | 'not_admin' = false) => vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+const SIGN_IN = 'Meta lets only an admin of the business create catalogs, and 3Dolphins is not one. Sign in with Facebook as an admin of the business to create it, or create it in Meta Commerce Manager and connect it here with Catalog API.';
+const LOGIN = { appId: 'app-1', graphVersion: 'v23.0', configId: null, scope: 'catalog_management,business_management', simulated: true };
+// 'login': refused without a code, created with one (`access` as given); 'login_not_admin': the signed-in account is refused too.
+const stubMeta = (createFails: boolean | 'not_admin' | 'login' | 'login_not_admin' = false, access = true) => vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
   if (init?.method === 'POST' && url.endsWith('/meta-catalogs')) {
-    posts.push({ url, body: JSON.parse(String(init.body)) });
+    const body = JSON.parse(String(init.body)); posts.push({ url, body });
     if (createFails === 'not_admin') return json(403, { error: { code: 'catalog_create_not_allowed', message: NOT_ADMIN } });
+    if ((createFails === 'login' || createFails === 'login_not_admin') && !body.code) return json(403, { error: { code: 'catalog_create_not_allowed', message: SIGN_IN, login: LOGIN } });
+    if (createFails === 'login_not_admin') return json(403, { error: { code: 'login_not_admin', message: 'Meta says the Facebook account you signed in with is not an admin of this business.' } });
+    if (createFails === 'login') return json(201, { id: '61599990002', name: body.name, vertical: 'commerce', productCount: 0, access });
     return createFails ? json(502, { error: { code: 'meta_error', message: 'The catalog was not created on Meta. Meta said: Invalid parameter' } })
       : json(201, { id: '61599990001', name: 'Parts Surabaya', vertical: 'commerce', productCount: 0 });
   }
@@ -86,6 +92,39 @@ describe('Catalog API source: real Meta catalogs through the service', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('The catalog was not created on Meta. Meta said: Invalid parameter');
     const { result } = renderHook(() => useCommerce('n-meta'));
     expect(result.current.db.catalogs.some((c) => c.name === 'Will Fail')).toBe(false);
+  });
+
+  it('an admin of the number’s business signs in with Facebook, and the catalog is created with that sign-in', async () => {
+    stubMeta('login');
+    startManual('Movon Sale');
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain(SIGN_IN);
+    fireEvent.click(within(alert).getByRole('button', { name: 'Sign in with Facebook' }));
+    expect(await screen.findByText('catalog page', {}, { timeout: 3000 })).toBeTruthy();
+    expect(posts.map((p) => p.body)).toEqual([{ name: 'Movon Sale' }, { name: 'Movon Sale', code: 'sim-login' }]);
+    const { result } = renderHook(() => useCommerce('n-meta'));
+    expect(result.current.db.catalogs.find((c) => c.name === 'Movon Sale')).toMatchObject({ metaCatalogId: '61599990002', source: 'manual' });
+  }, 10_000);
+
+  it('once refused, the main button signs in directly; when Meta gives 3Dolphins no access, the dialog says what to do', async () => {
+    stubMeta('login', false);
+    startManual('No Access');
+    await screen.findByRole('alert');
+    fireEvent.click(screen.getByRole('button', { name: 'Create and add products' }));
+    expect(await screen.findByText(/Meta did not give 3Dolphins access to it/)).toBeTruthy();
+    expect(posts.map((p) => p.body)).toEqual([{ name: 'No Access' }, { name: 'No Access', code: 'sim-login' }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(await screen.findByText('catalog page')).toBeTruthy();
+  }, 10_000);
+
+  it('when the account signed in with is not an admin either, no catalog is made and Catalog API stays offered', async () => {
+    stubMeta('login_not_admin');
+    startManual('Not Admin Either');
+    fireEvent.click(within(await screen.findByRole('alert')).getByRole('button', { name: 'Sign in with Facebook' }));
+    expect(await screen.findByText(/not an admin of this business/)).toBeTruthy();
+    expect(within(screen.getByRole('alert')).getByRole('button', { name: 'Use Catalog API' })).toBeTruthy();
+    const { result } = renderHook(() => useCommerce('n-meta'));
+    expect(result.current.db.catalogs.some((c) => c.name === 'Not Admin Either')).toBe(false);
   });
 
   it('when 3Dolphins is not an admin of the business, the dialog explains it and offers Catalog API', async () => {

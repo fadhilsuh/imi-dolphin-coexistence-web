@@ -562,7 +562,10 @@ const metaBase = (networkId: string) => `/api/console/networks/${networkId}/comm
 /** `source`: 'mbe' when the network connected its own business (Commerce → Meta business), 'partner' for 3Dolphins' shared one. */
 export const listMetaCatalogs = (networkId: string) => api<{ source?: 'mbe' | 'client' | 'partner'; business: { id: string; name: string | null }; rows: MetaCatalog[] }>('GET', metaBase(networkId));
 /** "New catalog": create the e-commerce catalog on Meta first (admins), so the console's catalog has its Meta catalog from the start. */
-export const createMetaCatalog = (networkId: string, name: string) => api<MetaCatalog>('POST', metaBase(networkId), { name });
+/** With `code` (an admin of the number's business signed in with Facebook) the catalog is created as that person; `access`: whether
+ *  Meta then let 3Dolphins manage it. */
+export const createMetaCatalog = (networkId: string, name: string, code?: string) =>
+  api<MetaCatalog & { access?: boolean }>('POST', metaBase(networkId), code ? { name, code } : { name });
 export const listMetaProducts = (networkId: string, catalogId: string) => api<{ catalog: MetaCatalog; rows: MetaProduct[] }>('GET', `${metaBase(networkId)}/${encodeURIComponent(catalogId)}/products`);
 /** The service's answer for an items_batch upload (lib/coex/commerce.js publishItems / batchResult). `ok`: true, false (with Meta's
  *  message) or null (Meta still running the batch). */
