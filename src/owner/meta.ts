@@ -3,9 +3,14 @@
 declare global { interface Window { FB?: any; fbAsyncInit?: () => void } }
 
 export interface Launch { sessionId: string; appId: string | null; graphVersion: string; configId: string | null; featureType: string }
+/**
+ * What Meta's window ended with. Embedded Signup v4's FINISH message names the assets the person shared: the account, the number,
+ * the business portfolio and, when the Login configuration includes Catalogs, the catalogs (`catalogIds`). `closed` carries Meta's
+ * own words when its window reported an ERROR.
+ */
 export type Outcome =
-  | { kind: 'code'; code: string; wabaId?: string; phoneNumberId?: string; businessId?: string; event?: string }
-  | { kind: 'closed' } | { kind: 'blocked' };
+  | { kind: 'code'; code: string; wabaId?: string; phoneNumberId?: string; businessId?: string; event?: string; catalogIds?: string[] }
+  | { kind: 'closed'; reason?: string } | { kind: 'blocked' };
 
 let sdk: Promise<void> | null = null;
 let lastEvent: any = null;
@@ -44,15 +49,20 @@ export async function openSignup(l: Launch): Promise<Outcome> {
     window.FB.login((response: any) => {
       (async () => {
         if (!(response && response.authResponse && response.authResponse.code)) {
+          // Meta's window said why (v4 ERROR: error_message): closed, with its words.
+          if (lastEvent && lastEvent.event === 'ERROR') { resolve({ kind: 'closed', reason: String(lastEvent.data?.error_message || '') || undefined }); return; }
           // shortcut: the SDK does not report a blocked pop-up; an answer within 1.5 s without a code is taken as blocked
           // (DT-10 row 7), anything later as closed unfinished (row 8). Upgrade if Meta's SDK exposes the reason.
           resolve({ kind: Date.now() - opened < 1500 ? 'blocked' : 'closed' });
           return;
         }
         const ev = await waitForAssets();
-        resolve({ kind: 'code', code: response.authResponse.code, wabaId: ev?.data?.waba_id, phoneNumberId: ev?.data?.phone_number_id, businessId: ev?.data?.business_id, event: ev?.event });
+        const catalogIds = Array.isArray(ev?.data?.catalog_ids) ? ev.data.catalog_ids.map(String) : undefined;
+        resolve({ kind: 'code', code: response.authResponse.code, wabaId: ev?.data?.waba_id, phoneNumberId: ev?.data?.phone_number_id, businessId: ev?.data?.business_id, event: ev?.event, catalogIds });
       })();
-    }, { config_id: l.configId, response_type: 'code', override_default_response_type: true, extras: { setup: {}, featureType: l.featureType, sessionInfoVersion: '3' } });
+      // Embedded Signup v4: the products (WhatsApp, Catalogs) come from the Login configuration; extras only name a flow
+      // (featureType 'whatsapp_business_app_onboarding' for a member's own phone). No sessionInfoVersion: that was v2/v3.
+    }, { config_id: l.configId, response_type: 'code', override_default_response_type: true, extras: { setup: {}, ...(l.featureType ? { featureType: l.featureType } : {}) } });
   });
 }
 

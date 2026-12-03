@@ -31,6 +31,8 @@ const STEP: Record<string, string> = {
   token_exchanged: 'Meta sign-in', assets_received: 'reading the WhatsApp account', su_assigned: 'giving 3Dolphins access', credit_shared: 'sharing the credit line',
   subscribed: 'subscribing to messages', registered: 'registering the number', callback_set: 'pointing the number’s messages to 3Dolphins', failed: 'Meta signup',
 };
+/** Meta's window closed without a code: its own words when it reported an error (Embedded Signup v4 ERROR), else try again. */
+const closedText = (reason?: string) => reason ? `Meta stopped the signup: ${reason} Press the button to try again.` : 'Meta’s window closed before the end. Press the button to try again.';
 const Quality = ({ q }: { q: string | null }) => q ? <span className={`quality q-${q}`}><span className="dot" aria-hidden="true" />{QUALITY[q] || q}</span> : <span className="muted">Not read yet</span>;
 
 // ---- Settings: WhatsApp Business API -----------------------------------------------------------------------------------
@@ -87,9 +89,9 @@ export function ConnectDialog({ networkId, sendingSystem, channel, onClose, onDo
     if (!prepared) return; setError(null); setBusy(true);
     const outcome = await openSignup(prepared.launch);
     if (outcome.kind === 'blocked') { setBusy(false); return setError('The browser blocked Meta’s window. Allow pop-ups for this site, then press the button again.'); }
-    if (outcome.kind === 'closed') { setBusy(false); return setError('Meta’s window closed before the end. Press the button to try again.'); }
+    if (outcome.kind === 'closed') { setBusy(false); return setError(closedText(outcome.reason)); }
     try {
-      await api('POST', '/api/complete', { sessionId: prepared.launch.sessionId, code: outcome.code, waba_id: outcome.wabaId, phone_number_id: outcome.phoneNumberId, business_id: outcome.businessId, flow_event: outcome.event });
+      await api('POST', '/api/complete', { sessionId: prepared.launch.sessionId, code: outcome.code, waba_id: outcome.wabaId, phone_number_id: outcome.phoneNumberId, business_id: outcome.businessId, flow_event: outcome.event, catalog_ids: outcome.catalogIds });
     } catch { /* the channel page shows where it stopped */ }
     onDone?.(); nav(`/n/${networkId}/channels/${prepared.channel.id}`);
   };
@@ -101,7 +103,7 @@ export function ConnectDialog({ networkId, sendingSystem, channel, onClose, onDo
       <li>Sign in with Facebook and choose the business.</li>
       <li>Pick or create the WhatsApp Business Account and set the display name.</li>
       <li>Add the number and enter the code Meta sends to it.</li>
-      {prepared.channel.catalogAccess && <li>If Meta asks, allow 3Dolphins to manage the business’s catalogs.</li>}
+      {prepared.channel.catalogAccess && <li>When Meta asks for catalogs, pick the one this number sells from. It is connected to the number for you.</li>}
     </ol>
     <p className="hint">Keep this tab open. 3Dolphins finishes the setup when Meta’s window closes.</p>
     {error && <p className="field-error" role="alert">{error}</p>}
@@ -157,9 +159,9 @@ function AllowCatalogsDialog({ networkId, channel, onClose, onDone }: { networkI
     if (!launch) return; setError(null); setBusy(true);
     const outcome = await openSignup(launch);
     if (outcome.kind === 'blocked') { setBusy(false); return setError('The browser blocked Meta’s window. Allow pop-ups for this site, then press the button again.'); }
-    if (outcome.kind === 'closed') { setBusy(false); return setError('Meta’s window closed before the end. Press the button to try again.'); }
+    if (outcome.kind === 'closed') { setBusy(false); return setError(closedText(outcome.reason)); }
     try {
-      await api('POST', '/api/complete', { sessionId: launch.sessionId, code: outcome.code, waba_id: outcome.wabaId, phone_number_id: outcome.phoneNumberId, business_id: outcome.businessId, flow_event: outcome.event });
+      await api('POST', '/api/complete', { sessionId: launch.sessionId, code: outcome.code, waba_id: outcome.wabaId, phone_number_id: outcome.phoneNumberId, business_id: outcome.businessId, flow_event: outcome.event, catalog_ids: outcome.catalogIds });
     } catch { /* the number's page says whether catalogs were allowed */ }
     onDone();
   };
@@ -168,7 +170,7 @@ function AllowCatalogsDialog({ networkId, channel, onClose, onDone }: { networkI
     <ol className="cn-steps">
       <li>Sign in with Facebook and choose the business that owns {channel.number || 'this number'}.</li>
       <li>Pick the same WhatsApp Business Account and number.</li>
-      <li>Allow 3Dolphins to manage the business’s catalogs.</li>
+      <li>When Meta asks for catalogs, pick the one this number sells from. It is connected to the number for you.</li>
     </ol>
     <p className="hint">The number stays connected. Messages are not interrupted.</p>
     {error && <p className="field-error" role="alert">{error}</p>}

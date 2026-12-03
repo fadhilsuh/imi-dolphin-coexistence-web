@@ -29,7 +29,7 @@ describe('Settings → WhatsApp Business API (real service)', () => {
 
   it('Connect number prepares the attempt on the service, then opens Meta’s window from the button and completes', async () => {
     const calls: { url: string; body: unknown }[] = [];
-    openSignup.mockResolvedValue({ kind: 'code', code: 'meta-code', wabaId: 'W9', phoneNumberId: 'P9', businessId: 'B9', event: 'FINISH' });
+    openSignup.mockResolvedValue({ kind: 'code', code: 'meta-code', wabaId: 'W9', phoneNumberId: 'P9', businessId: 'B9', event: 'FINISH', catalogIds: ['61500000001'] });
     vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
       const body = init?.body ? JSON.parse(String(init.body)) : null; calls.push({ url, body });
       if (url.endsWith('/channels/launch')) return json(201, { channel: { ...channel, id: 'ch_9', state: 'connecting', catalogAccess: true }, launch: { sessionId: 's9', appId: 'a', graphVersion: 'v23.0', configId: 'cfg', featureType: '' } });
@@ -43,12 +43,12 @@ describe('Settings → WhatsApp Business API (real service)', () => {
     fireEvent.change(screen.getByLabelText(/Branch/), { target: { value: 'Jakarta' } });
     expect(screen.getByRole('radio', { name: /Messages and catalog/ }).getAttribute('aria-checked')).toBe('true'); // the default
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-    expect(await screen.findByText('If Meta asks, allow 3Dolphins to manage the business’s catalogs.')).toBeTruthy();
+    expect(await screen.findByText('When Meta asks for catalogs, pick the one this number sells from. It is connected to the number for you.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Continue with Facebook' }));
     await waitFor(() => expect(calls.some((c) => c.url === '/api/complete')).toBe(true));
     expect(calls.find((c) => c.url.endsWith('/launch'))!.body).toEqual({ name: 'Shop line', branch: 'Jakarta', catalog: true });
     expect(openSignup).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 's9', featureType: '' }));
-    expect(calls.find((c) => c.url === '/api/complete')!.body).toEqual({ sessionId: 's9', code: 'meta-code', waba_id: 'W9', phone_number_id: 'P9', business_id: 'B9', flow_event: 'FINISH' });
+    expect(calls.find((c) => c.url === '/api/complete')!.body).toEqual({ sessionId: 's9', code: 'meta-code', waba_id: 'W9', phone_number_id: 'P9', business_id: 'B9', flow_event: 'FINISH', catalog_ids: ['61500000001'] });
   });
 
   it('a closed Meta window keeps the dialog open with a way to try again', async () => {
@@ -63,10 +63,13 @@ describe('Settings → WhatsApp Business API (real service)', () => {
     expect(screen.getByRole('radio', { name: /Messages only/ }).getAttribute('aria-checked')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     expect(await screen.findByRole('button', { name: 'Continue with Facebook' })).toBeTruthy();
-    expect(screen.queryByText('If Meta asks, allow 3Dolphins to manage the business’s catalogs.')).toBeNull();
+    expect(screen.queryByText('When Meta asks for catalogs, pick the one this number sells from. It is connected to the number for you.')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Continue with Facebook' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/closed before the end/);
     expect(screen.getByRole('button', { name: 'Continue with Facebook' })).toBeTruthy();
+    openSignup.mockResolvedValue({ kind: 'closed', reason: 'This phone number is already registered.' }); // Meta's window reported an ERROR
+    fireEvent.click(screen.getByRole('button', { name: 'Continue with Facebook' }));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Meta stopped the signup: This phone number is already registered. Press the button to try again.'));
   });
 });
 
