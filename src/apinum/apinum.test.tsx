@@ -71,6 +71,50 @@ describe('Settings → WhatsApp Business API (real service)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Continue with Facebook' }));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Meta stopped the signup: This phone number is already registered. Press the button to try again.'));
   });
+
+  it('joins a number another partner uses: the PIN instead of a generated one, messages only, the messaging account passed on', async () => {
+    const calls: { url: string; body: unknown }[] = [];
+    openSignup.mockResolvedValue({ kind: 'code', code: 'meta-code', wabaId: 'W-theirs', phoneNumberId: 'P7', businessId: 'B7', event: 'FINISH', messagingAccountId: 'MA-ours' });
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      const body = init?.body ? JSON.parse(String(init.body)) : null; calls.push({ url, body });
+      if (url.endsWith('/channels/launch')) return json(201, { channel: { ...channel, id: 'ch_7', state: 'connecting', catalogAccess: false, shared: true }, launch: { sessionId: 's7', appId: 'a', graphVersion: 'v23.0', configId: 'cfg', featureType: '' } });
+      if (url === '/api/complete') return json(200, { status: 'onboarded' });
+      return json(200, { rows: [] });
+    }));
+    render(<MemoryRouter><ApiChannelsSection networkId="n1" admin sendingSystem="srm" sharedNumbers /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect number' }));
+    fireEvent.change(screen.getByLabelText('Channel name'), { target: { value: 'Support line' } });
+    fireEvent.click(screen.getByLabelText('Another partner already uses this number'));
+    expect(screen.queryByRole('radio', { name: /Messages and catalog/ })).toBeNull(); // messages only
+    expect(screen.queryByText('This number is on WhatsApp today')).toBeNull();
+    const go = screen.getByRole('button', { name: 'Continue' }) as HTMLButtonElement;
+    expect(go.disabled).toBe(true); // no PIN yet
+    fireEvent.change(screen.getByLabelText('Two-step verification PIN'), { target: { value: '12a34' } });
+    expect((screen.getByLabelText('Two-step verification PIN') as HTMLInputElement).value).toBe('1234'); // digits only
+    expect(go.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Two-step verification PIN'), { target: { value: '024680' } });
+    expect(go.disabled).toBe(false);
+    fireEvent.click(go);
+    expect(await screen.findByText('Choose its existing WhatsApp Business Account and the existing number. Don’t create new ones.')).toBeTruthy();
+    expect(calls.find((c) => c.url.endsWith('/launch'))!.body).toEqual({ name: 'Support line', branch: '', catalog: false, shared: true, pin: '024680' });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue with Facebook' }));
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/complete')).toBe(true));
+    expect(calls.find((c) => c.url === '/api/complete')!.body).toMatchObject({ sessionId: 's7', waba_id: 'W-theirs', messaging_account_id: 'MA-ours' });
+  });
+
+  it('offers joining a shared number only when the service has it on', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => json(200, { rows: [] })));
+    render(<MemoryRouter><ApiChannelsSection networkId="n1" admin sendingSystem="srm" /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect number' }));
+    expect(screen.queryByText('Another partner already uses this number')).toBeNull();
+    expect(screen.getByRole('radio', { name: /Messages and catalog/ })).toBeTruthy();
+  });
+
+  it('shows a shared number as Shared in the list', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => json(200, { rows: [{ ...channel, shared: true }] })));
+    render(<MemoryRouter><ApiChannelsSection networkId="n1" admin sendingSystem="srm" sharedNumbers /></MemoryRouter>);
+    expect(await screen.findByText('Shared')).toBeTruthy();
+  });
 });
 
 describe('reply state (one rule for the list, the header and the reply box)', () => {

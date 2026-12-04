@@ -16,6 +16,8 @@ export interface Channel {
   id: string; name: string; branch: string | null; state: 'connecting' | 'connected' | 'failed' | 'disconnected'; isDefault: boolean;
   number: string | null; verifiedName: string | null; nameStatus: string | null; quality: string | null; messagingLimit: string | null;
   wabaId: string | null; phoneNumberId: string | null; businessId: string | null; catalogAccess: boolean;
+  /** CP-10: a number another partner also uses (joined with its existing PIN); 3Dolphins is one partner on it. */
+  shared?: boolean;
   /** Its business's token is kept: as the default for commerce, the network's catalogs are made in that business on Meta. */
   catalogBusiness?: boolean; failedStep: string | null; failedReason: string | null;
   createdBy: string; createdAt: string; connectedAt: string | null; disconnectedAt: string | null; checkedAt: string | null;
@@ -29,7 +31,8 @@ const TIER: Record<string, string> = { TIER_50: '50 customers a day', TIER_250: 
 /** Steps of the service's standard onboarding, in words (failed_step). */
 const STEP: Record<string, string> = {
   token_exchanged: 'Meta sign-in', assets_received: 'reading the WhatsApp account', su_assigned: 'giving 3Dolphins access', credit_shared: 'sharing the credit line',
-  subscribed: 'subscribing to messages', registered: 'registering the number', callback_set: 'pointing the number’s messages to 3Dolphins', failed: 'Meta signup',
+  subscribed: 'subscribing to messages', registered: 'registering the number', callback_set: 'pointing the number’s messages to 3Dolphins',
+  callback_on_account: 'pointing 3Dolphins’ messages to 3Dolphins', failed: 'Meta signup',
 };
 /** Meta's window closed without a code: its own words when it reported an error (Embedded Signup v4 ERROR), else try again. */
 const closedText = (reason?: string) => reason ? `Meta stopped the signup: ${reason} Press the button to try again.` : 'Meta’s window closed before the end. Press the button to try again.';
@@ -37,7 +40,7 @@ const Quality = ({ q }: { q: string | null }) => q ? <span className={`quality q
 
 // ---- Settings: WhatsApp Business API -----------------------------------------------------------------------------------
 
-export function ApiChannelsSection({ networkId, admin, sendingSystem }: { networkId: string; admin: boolean; sendingSystem: string | null }) {
+export function ApiChannelsSection({ networkId, admin, sendingSystem, sharedNumbers = false }: { networkId: string; admin: boolean; sendingSystem: string | null; sharedNumbers?: boolean }) {
   const { data, failed, reload } = useLoad<{ rows: Channel[] }>(`/api/console/networks/${networkId}/channels`);
   const [connecting, setConnecting] = useState(false);
   const live = (data?.rows || []).filter((c) => c.state !== 'disconnected'); const gone = (data?.rows.length || 0) - live.length;
@@ -55,14 +58,14 @@ export function ApiChannelsSection({ networkId, admin, sendingSystem }: { networ
       : <ul className="wa-list">{live.map((c) => <li key={c.id}>
         <Link className="wa-item" to={`/n/${networkId}/channels/${c.id}`}>
           <WhatsAppMark size={36} variant="soft" />
-          <span className="wa-item-main"><span className="wa-item-name">{c.name}{c.isDefault && <span className="role-chip">Default for commerce</span>}</span>
+          <span className="wa-item-main"><span className="wa-item-name">{c.name}{c.isDefault && <span className="role-chip">Default for commerce</span>}{c.shared && <span className="role-chip">Shared</span>}</span>
             <span className="hint">{c.number ? <span className="mono">{c.number}</span> : 'Number not connected yet'}{c.verifiedName && ` · “${c.verifiedName}”`}{c.branch && ` · ${c.branch}`}</span></span>
           {c.state === 'connected' && <span className="wa-item-health"><Quality q={c.quality} /><span className="hint">{c.messagingLimit ? TIER[c.messagingLimit] || c.messagingLimit : ''}</span></span>}
           <span className={STATE_BADGE[c.state]}>{STATE_LABEL[c.state]}</span>
           <Icon name="chevron" size={16} />
         </Link></li>)}</ul>}
     {gone > 0 && <p className="note panel-note"><Icon name="history" />{gone === 1 ? '1 disconnected number' : `${gone} disconnected numbers`} kept in the history.</p>}
-    {connecting && <ConnectDialog networkId={networkId} sendingSystem={sendingSystem} onClose={() => setConnecting(false)} onDone={reload} />}
+    {connecting && <ConnectDialog networkId={networkId} sendingSystem={sendingSystem} sharedNumbers={sharedNumbers} onClose={() => setConnecting(false)} onDone={reload} />}
   </section>;
 }
 
@@ -70,10 +73,17 @@ export function ApiChannelsSection({ networkId, admin, sendingSystem }: { networ
  * Connect (or finish connecting) a number. Step 1 prepares the attempt on the service (the PIN is generated there and never comes
  * here); step 2's button opens Meta's window from the press itself (browsers block a window opened later), then hands Meta's code
  * to POST /api/complete, which registers the number.
+ *
+ * CP-10, "Another partner already uses this number" (only when the service has it on, `sharedNumbers`): 3Dolphins joins a number
+ * another partner keeps using. The admin types the number's existing two-step PIN (registering with it keeps it; it goes to the
+ * service once and never comes back). Messages only: a catalog would be connected to the other partner's number too.
  */
-export function ConnectDialog({ networkId, sendingSystem, channel, onClose, onDone }: { networkId: string; sendingSystem: string | null; channel?: Channel; onClose: () => void; onDone?: () => void }) {
+export function ConnectDialog({ networkId, sendingSystem, sharedNumbers = false, channel, onClose, onDone }: { networkId: string; sendingSystem: string | null; sharedNumbers?: boolean; channel?: Channel; onClose: () => void; onDone?: () => void }) {
   const nav = useNavigate();
   const [f, setF] = useState({ name: '', branch: '' }); const [onApp, setOnApp] = useState(false); const [deleted, setDeleted] = useState(false);
+  const [shared, setShared] = useState(!!channel?.shared); const [pin, setPin] = useState('');
+  const canShare = sharedNumbers && !channel; // chosen when the number is added; finishing it later keeps the choice
+  const pinOk = /^\d{6}$/.test(pin);
   // "Messages and catalog" (the default) or "Messages only": two Embedded Signup configs on the service, both always offered.
   const [plan, setPlan] = useState<'catalog' | 'messages'>(channel && !channel.catalogAccess ? 'messages' : 'catalog');
   const [prepared, setPrepared] = useState<{ channel: Channel; launch: Launch } | null>(null);
@@ -81,8 +91,9 @@ export function ConnectDialog({ networkId, sendingSystem, channel, onClose, onDo
   useEffect(() => { if (prepared) loadSdk(prepared.launch).catch(() => {}); }, [prepared]);
   const prepare = async (e: React.FormEvent) => {
     e.preventDefault(); setError(null); setBusy(true);
-    const catalog = plan === 'catalog';
-    try { setPrepared(await api<{ channel: Channel; launch: Launch }>('POST', `/api/console/networks/${networkId}/channels/launch`, channel ? { channelId: channel.id, catalog } : { ...f, catalog })); onDone?.(); }
+    const catalog = !shared && plan === 'catalog';
+    const join = shared ? { shared: true, pin } : {};
+    try { setPrepared(await api<{ channel: Channel; launch: Launch }>('POST', `/api/console/networks/${networkId}/channels/launch`, channel ? { channelId: channel.id, catalog, ...join } : { ...f, catalog, ...join })); setPin(''); onDone?.(); }
     catch (err) { setError((err as ApiError).message || 'Could not start. Try again.'); } finally { setBusy(false); }
   };
   const signup = async () => {
@@ -91,7 +102,8 @@ export function ConnectDialog({ networkId, sendingSystem, channel, onClose, onDo
     if (outcome.kind === 'blocked') { setBusy(false); return setError('The browser blocked Meta’s window. Allow pop-ups for this site, then press the button again.'); }
     if (outcome.kind === 'closed') { setBusy(false); return setError(closedText(outcome.reason)); }
     try {
-      await api('POST', '/api/complete', { sessionId: prepared.launch.sessionId, code: outcome.code, waba_id: outcome.wabaId, phone_number_id: outcome.phoneNumberId, business_id: outcome.businessId, flow_event: outcome.event, catalog_ids: outcome.catalogIds });
+      await api('POST', '/api/complete', { sessionId: prepared.launch.sessionId, code: outcome.code, waba_id: outcome.wabaId, phone_number_id: outcome.phoneNumberId, business_id: outcome.businessId, flow_event: outcome.event, catalog_ids: outcome.catalogIds,
+        ...(outcome.messagingAccountId ? { messaging_account_id: outcome.messagingAccountId } : {}) });
     } catch { /* the channel page shows where it stopped */ }
     onDone?.(); nav(`/n/${networkId}/channels/${prepared.channel.id}`);
   };
@@ -99,13 +111,16 @@ export function ConnectDialog({ networkId, sendingSystem, channel, onClose, onDo
 
   if (prepared) return <Dialog title={title} onClose={onClose}><div className="cn">
     {!channel && <p className="step-of">Step 2 of 2</p>}
-    <ol className="cn-steps">
+    {prepared.channel.shared ? <ol className="cn-steps">
+      <li>Sign in with Facebook as an admin of the business that owns the number.</li>
+      <li>Choose its existing WhatsApp Business Account and the existing number. Don’t create new ones.</li>
+    </ol> : <ol className="cn-steps">
       <li>Sign in with Facebook and choose the business.</li>
       <li>Pick or create the WhatsApp Business Account and set the display name.</li>
       <li>Add the number and enter the code Meta sends to it.</li>
       {prepared.channel.catalogAccess && <li>When Meta asks for catalogs, pick the one this number sells from. It is connected to the number for you.</li>}
-    </ol>
-    <p className="hint">Keep this tab open. 3Dolphins finishes the setup when Meta’s window closes.</p>
+    </ol>}
+    <p className="hint">{prepared.channel.shared ? 'The other partner keeps its messages. ' : ''}Keep this tab open. 3Dolphins finishes the setup when Meta’s window closes.</p>
     {error && <p className="field-error" role="alert">{error}</p>}
     <div className="cn-foot"><button className="btn btn-secondary" onClick={onClose} disabled={busy}>Cancel</button>
       <button className="btn btn-primary" onClick={signup} disabled={busy} aria-busy={busy || undefined}>{busy ? 'Connecting…' : 'Continue with Facebook'}</button></div>
@@ -126,19 +141,28 @@ export function ConnectDialog({ networkId, sendingSystem, channel, onClose, onDo
       <div className="field"><label htmlFor="cn-name">Channel name</label><input id="cn-name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Shop line" maxLength={60} required /></div>
       <div className="field"><label htmlFor="cn-branch">Branch <span className="muted">(optional)</span></label><input id="cn-branch" value={f.branch} onChange={(e) => setF({ ...f, branch: e.target.value })} placeholder="Jakarta" maxLength={80} /></div>
     </div>}
-    <div className="field"><span id="cn-use">Use this number for</span>
-      <div className="cn-options" role="radiogroup" aria-labelledby="cn-use">
-        {option({ value: 'catalog', icon: 'cart', name: 'Messages and catalog', text: 'Sell from a catalog and send product messages.' })}
-        {option({ value: 'messages', icon: 'chat', name: 'Messages only', text: 'Send and receive messages.' })}
-      </div></div>
-    <label className="cn-check"><input type="checkbox" checked={onApp} onChange={(e) => setOnApp(e.target.checked)} /><span>This number is on WhatsApp today</span></label>
-    {onApp && <div className="cn-sub">
-      <p className="hint">Delete the WhatsApp account on that phone first (Settings › Account › Delete account). Its chats stay on the phone.</p>
-      <label className="cn-check"><input type="checkbox" checked={deleted} onChange={(e) => setDeleted(e.target.checked)} /><span>I deleted it</span></label></div>}
-    <p className="hint">Next, Meta’s window opens. You’ll need a Facebook account for the business and the phone, for a code by SMS or call.</p>
+    {canShare && <label className="cn-check"><input type="checkbox" checked={shared} disabled={!!channel} onChange={(e) => setShared(e.target.checked)} /><span>Another partner already uses this number</span></label>}
+    {shared && <div className="cn-sub">
+        <p className="hint">3Dolphins joins as a second partner on the WhatsApp Business Platform. The other partner keeps the number and its messages, and the business decides on Meta which conversations each partner answers. Messages only: a catalog stays with the number’s owner.</p>
+        <div className="field"><label htmlFor="cn-pin">Two-step verification PIN</label>
+          <input id="cn-pin" type="password" inputMode="numeric" autoComplete="off" pattern="[0-9]{6}" maxLength={6} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} aria-describedby="cn-pin-hint" required />
+          <p id="cn-pin-hint" className="hint">The number’s 6 digits, from its owner. Registering with it keeps it unchanged. 3Dolphins keeps it sealed and never shows it again.</p></div>
+      </div>}
+    {!shared && <>
+      <div className="field"><span id="cn-use">Use this number for</span>
+        <div className="cn-options" role="radiogroup" aria-labelledby="cn-use">
+          {option({ value: 'catalog', icon: 'cart', name: 'Messages and catalog', text: 'Sell from a catalog and send product messages.' })}
+          {option({ value: 'messages', icon: 'chat', name: 'Messages only', text: 'Send and receive messages.' })}
+        </div></div>
+      <label className="cn-check"><input type="checkbox" checked={onApp} onChange={(e) => setOnApp(e.target.checked)} /><span>This number is on WhatsApp today</span></label>
+      {onApp && <div className="cn-sub">
+        <p className="hint">Delete the WhatsApp account on that phone first (Settings › Account › Delete account). Its chats stay on the phone.</p>
+        <label className="cn-check"><input type="checkbox" checked={deleted} onChange={(e) => setDeleted(e.target.checked)} /><span>I deleted it</span></label></div>}
+    </>}
+    <p className="hint">{shared ? 'Next, Meta’s window opens. You’ll need a Facebook account that is an admin of the business that owns the number.' : 'Next, Meta’s window opens. You’ll need a Facebook account for the business and the phone, for a code by SMS or call.'}</p>
     {error && <p className="field-error" role="alert">{error}</p>}
     <div className="cn-foot"><button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
-      <button className="btn btn-primary" disabled={busy || (onApp && !deleted)} aria-busy={busy || undefined}>Continue</button></div>
+      <button className="btn btn-primary" disabled={busy || (shared ? !pinOk : onApp && !deleted)} aria-busy={busy || undefined}>Continue</button></div>
   </form></Dialog>;
 }
 
@@ -185,7 +209,7 @@ export function ChannelPage() {
   const { networkId, role, network } = useNet(); const { channelId = '' } = useParams();
   const path = `/api/console/networks/${networkId}/channels/${channelId}`;
   const { data: c, failed, reload, setData } = useLoad<Channel>(`${path}?refresh=1`);
-  const settings = useLoad<{ sendingSystem: string | null }>(`/api/console/networks/${networkId}/settings`);
+  const settings = useLoad<{ sendingSystem: string | null; sharedNumbers?: boolean }>(`/api/console/networks/${networkId}/settings`);
   const { toast, node } = useToast(); const [dialog, setDialog] = useState<'connect' | 'rename' | 'branch' | 'disconnect' | 'catalogs' | null>(null);
   useTitle(c ? `${c.name} · ${network.name} · 3Dolphins` : '3Dolphins');
   if (failed) return <LoadError view="the number" retry={reload} />;
@@ -198,7 +222,7 @@ export function ChannelPage() {
   return <section className="page">
     <nav className="crumbs"><Link to={`/n/${networkId}/settings#s-api`}>Settings</Link><span aria-hidden="true"> / </span>{c.name}</nav>
     <header className="page-header">
-      <div className="wa-page-title"><WhatsAppMark size={44} /><div><h1 className="h1">{c.name}</h1><p className="muted row"><span className={STATE_BADGE[c.state]}>{STATE_LABEL[c.state]}</span><span className="badge">WhatsApp Business API</span>
+      <div className="wa-page-title"><WhatsAppMark size={44} /><div><h1 className="h1">{c.name}</h1><p className="muted row"><span className={STATE_BADGE[c.state]}>{STATE_LABEL[c.state]}</span><span className="badge">WhatsApp Business API</span>{c.shared && <span className="badge" title="Another partner also uses this number. The business decides on Meta which conversations 3Dolphins answers.">Shared with another partner</span>}
         {c.number && <span className="mono">{c.number}</span>}{c.branch && <span>· {c.branch}</span>}</p></div></div>
       {admin && !off && <div className="row">
         {c.state !== 'connected' && <button className="btn btn-primary" onClick={() => setDialog('connect')}>{c.state === 'failed' ? 'Try again' : 'Continue connecting'}</button>}
@@ -248,7 +272,7 @@ export function ChannelPage() {
       try { const fresh = await api<Channel>('GET', `${path}?refresh=1`); setData(fresh);
         toast(fresh.catalogBusiness ? 'Catalogs allowed. New catalogs are created in this number’s business.' : 'Meta did not give catalog access. Choose the same WhatsApp account and allow catalogs.'); }
       catch { reload(); } }} />}
-    {dialog === 'connect' && <ConnectDialog networkId={networkId} sendingSystem={settings.data?.sendingSystem ?? null} channel={c} onClose={() => setDialog(null)} onDone={reload} />}
+    {dialog === 'connect' && <ConnectDialog networkId={networkId} sendingSystem={settings.data?.sendingSystem ?? null} sharedNumbers={!!settings.data?.sharedNumbers} channel={c} onClose={() => setDialog(null)} onDone={reload} />}
     {(dialog === 'rename' || dialog === 'branch') && <TextDialog title={dialog === 'rename' ? 'Rename the channel' : 'Change the branch'} label={dialog === 'rename' ? 'Name' : 'Branch'}
       current={(dialog === 'rename' ? c.name : c.branch) || ''} required={dialog === 'rename'} onClose={() => setDialog(null)}
       onSave={(v) => patch(dialog === 'rename' ? { name: v } : { branch: v }, 'Saved.')} />}

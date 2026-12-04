@@ -6,10 +6,11 @@ export interface Launch { sessionId: string; appId: string | null; graphVersion:
 /**
  * What Meta's window ended with. Embedded Signup v4's FINISH message names the assets the person shared: the account, the number,
  * the business portfolio and, when the Login configuration includes Catalogs, the catalogs (`catalogIds`). `closed` carries Meta's
- * own words when its window reported an ERROR.
+ * own words when its window reported an ERROR. `messagingAccountId`: joining a number another partner uses (CP-10), the messaging
+ * account Meta made for us on it, if the message names one apart from waba_id [Meta, unverified: the field name].
  */
 export type Outcome =
-  | { kind: 'code'; code: string; wabaId?: string; phoneNumberId?: string; businessId?: string; event?: string; catalogIds?: string[] }
+  | { kind: 'code'; code: string; wabaId?: string; phoneNumberId?: string; businessId?: string; event?: string; catalogIds?: string[]; messagingAccountId?: string }
   | { kind: 'closed'; reason?: string } | { kind: 'blocked' };
 
 let sdk: Promise<void> | null = null;
@@ -58,7 +59,9 @@ export async function openSignup(l: Launch): Promise<Outcome> {
         }
         const ev = await waitForAssets();
         const catalogIds = Array.isArray(ev?.data?.catalog_ids) ? ev.data.catalog_ids.map(String) : undefined;
-        resolve({ kind: 'code', code: response.authResponse.code, wabaId: ev?.data?.waba_id, phoneNumberId: ev?.data?.phone_number_id, businessId: ev?.data?.business_id, event: ev?.event, catalogIds });
+        const messagingAccountId = ev?.data?.messaging_account_id ? String(ev.data.messaging_account_id) : undefined;
+        resolve({ kind: 'code', code: response.authResponse.code, wabaId: ev?.data?.waba_id, phoneNumberId: ev?.data?.phone_number_id, businessId: ev?.data?.business_id, event: ev?.event, catalogIds,
+          ...(messagingAccountId ? { messagingAccountId } : {}) });
       })();
       // Embedded Signup v4: the products (WhatsApp, Catalogs) come from the Login configuration; extras only name a flow
       // (featureType 'whatsapp_business_app_onboarding' for a member's own phone). No sessionInfoVersion: that was v2/v3.

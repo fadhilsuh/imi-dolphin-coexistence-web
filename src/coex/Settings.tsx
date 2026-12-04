@@ -16,8 +16,8 @@ const CONTENT_HELP: Record<string, string> = {
   without_reason: 'Admins and managers open a conversation with one press, without a reason or note. Each opening is still recorded in the Access log.',
   never: 'Admins and managers will not be able to open any conversation. Events to the sending system continue.',
 };
-interface S { name: string; sendingSystem: string | null; support: string; language: string; holdMinutes: number; sendRule: boolean; takeovers: boolean; unansweredHours: number; contentAccess: string; consoleReplies: boolean; canEdit: boolean }
-type Editable = Omit<S, 'name' | 'sendingSystem' | 'support' | 'canEdit'>;
+interface S { name: string; sendingSystem: string | null; support: string; sharedNumbers?: boolean; language: string; holdMinutes: number; sendRule: boolean; takeovers: boolean; unansweredHours: number; contentAccess: string; consoleReplies: boolean; canEdit: boolean }
+type Editable = Omit<S, 'name' | 'sendingSystem' | 'support' | 'sharedNumbers' | 'canEdit'>;
 
 const SECTIONS: { id: string; label: string; icon: IconName; adminOnly?: boolean }[] = [
   { id: 's-gen', label: 'General', icon: 'gear' }, { id: 's-auto', label: 'Automation', icon: 'bot' }, { id: 's-fu', label: 'Follow-up', icon: 'clock' },
@@ -66,7 +66,7 @@ export function Settings() {
   const [draft, setDraft] = useState<Editable | null>(null); const { toast, node } = useToast();
   const sections = SECTIONS.filter((x) => !x.adminOnly || role === 'admin');
   const [current, setCurrent] = useInView(sections.map((x) => x.id));
-  const original = (d: S): Editable => { const { name: _n, sendingSystem: _s, support: _p, canEdit: _c, ...rest } = d; return rest; };
+  const original = (d: S): Editable => { const { name: _n, sendingSystem: _s, support: _p, sharedNumbers: _o, canEdit: _c, ...rest } = d; return rest; };
   useEffect(() => { if (data) setDraft(original(data)); }, [data]);
   const loaded = !!data; // a link such as #s-ig opens at that section once the cards are drawn
   useEffect(() => { if (loaded && location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'start' }); }, [loaded]);
@@ -107,7 +107,7 @@ export function Settings() {
               <Select id="ca" disabled={ro} value={draft.contentAccess} onChange={(v) => set('contentAccess', v)}
                 options={[{ value: 'with_reason', label: 'Open with a reason' }, { value: 'without_reason', label: 'Open without a reason' }, { value: 'never', label: 'Never' }]} /></Row>
           </Section>
-          <ApiChannelsSection networkId={networkId} admin={role === 'admin'} sendingSystem={data.sendingSystem} />
+          <ApiChannelsSection networkId={networkId} admin={role === 'admin'} sendingSystem={data.sendingSystem} sharedNumbers={!!data.sharedNumbers} />
           <MetaChannelsSection networkId={networkId} admin={role === 'admin'} toast={toast} />
           {role === 'admin' && <People networkId={networkId} network={network.name} toast={toast} />}
           {role === 'admin' && <History networkId={networkId} />}
