@@ -556,7 +556,9 @@ function makeActions(networkId: string, actor: string) {
 /** A catalog the business can reach on Meta, and one of its items: GET /api/console/networks/:id/commerce/meta-catalogs[/:id/products]
  *  (lib/coex/commerce.js on the service, real Meta reads). */
 /** `sharedBy`: the owner's name when another business shared the catalog with this one as a partner; null when owned. */
-export interface MetaCatalog { id: string; name: string; vertical: string | null; productCount: number; sharedBy?: string | null }
+/** `hosted`: made in 3Dolphins' business for this network (the number's business could not make one). Meta does not connect such a
+ *  catalog to the number's WhatsApp account, so the number's catalog picker does not offer it. */
+export interface MetaCatalog { id: string; name: string; vertical: string | null; productCount: number; sharedBy?: string | null; hosted?: boolean }
 export interface MetaProduct { sku: string; title: string; description: string; price: string; currency: string | null; availability: string; condition: string; brand: string; category: string; link: string; imageUrl: string; reviewStatus?: string | null }
 const metaBase = (networkId: string) => `/api/console/networks/${networkId}/commerce/meta-catalogs`;
 /** `source`: 'mbe' when the network connected its own business (Commerce → Meta business), 'partner' for 3Dolphins' shared one. */

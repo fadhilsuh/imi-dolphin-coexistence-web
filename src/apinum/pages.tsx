@@ -291,7 +291,11 @@ export function ChannelCatalogSection({ path, networkId, admin, connected, wabaI
       {connected && wabaId && <p className="hint set-intro">Meta allows one catalog per WhatsApp Business Account: every number in account <span className="mono">{wabaId}</span> uses it.</p>}
     </div>
     {dialog === 'pick' && <PickCatalogDialog networkId={networkId} current={linked?.id || null} onClose={() => setDialog(null)}
-      onSave={async (catalogId) => { const out = await api<LinkedCatalog>('PUT', `${path}/catalog`, { catalogId }); setData(out); toast(`${out.catalog?.name || 'The catalog'} is connected.`); setDialog(null); }} />}
+      onSave={async (catalogId) => {
+        // A refusal can leave the account without a catalog (catalog_lost: the old one could not be put back): read it again, so the
+        // page never shows a catalog Meta no longer has connected.
+        try { const out = await api<LinkedCatalog>('PUT', `${path}/catalog`, { catalogId }); setData(out); toast(`${out.catalog?.name || 'The catalog'} is connected.`); setDialog(null); }
+        catch (e) { reload(); throw e; } }} />}
     {dialog === 'remove' && linked && <Dialog title={`Remove ${linked.name || 'the catalog'}?`} onClose={() => setDialog(null)}>
       <p>Numbers in this WhatsApp account stop sending products from it. The catalog and its products stay on Meta.</p>
       <div className="row-end"><button className="btn btn-secondary" onClick={() => setDialog(null)} disabled={busy}>Cancel</button>
@@ -315,12 +319,15 @@ function PickCatalogDialog({ networkId, current, onClose, onSave }: { networkId:
     {loadError ? <p className="field-error" role="alert">{loadError}</p>
       : !rows ? <Loading />
       : !rows.length ? <p className="muted">There are no catalogs on Meta yet. <Link to={`/n/${networkId}/commerce/catalogs`}>Create one in Catalogs</Link>, then connect it here.</p>
-      : <div className="cn-options" role="radiogroup" aria-label="Catalog">{rows.map((c) =>
-        <button key={c.id} type="button" role="radio" aria-checked={pick === c.id} className={`cn-option${pick === c.id ? ' is-on' : ''}`} onClick={() => setPick(c.id)}>
+      : <div className="cn-options" role="radiogroup" aria-label="Catalog">{rows.map((c) => {
+        // In 3Dolphins' business (made there for this network): Meta does not connect it to the number's WhatsApp account
+        const off = !!c.hosted && c.id !== current;
+        return <button key={c.id} type="button" role="radio" aria-checked={pick === c.id} disabled={off} className={`cn-option${pick === c.id ? ' is-on' : ''}`} onClick={() => setPick(c.id)}>
           <span className="cn-option-icon"><Icon name="grid" size={18} /></span>
-          <span className="cn-option-text"><b>{c.name}</b><span>{c.productCount === 1 ? '1 product' : `${c.productCount.toLocaleString('en-US')} products`}{c.sharedBy && ` · shared by ${c.sharedBy}`}{c.id === current && ' · connected now'}</span></span>
+          <span className="cn-option-text"><b>{c.name}</b><span>{c.productCount === 1 ? '1 product' : `${c.productCount.toLocaleString('en-US')} products`}{c.sharedBy && ` · shared by ${c.sharedBy}`}{c.id === current && ' · connected now'}</span>
+            {off && <span>In 3Dolphins’ business: Meta doesn’t connect it to this number’s WhatsApp account</span>}</span>
           <span className="cn-radio" aria-hidden="true" />
-        </button>)}</div>}
+        </button>; })}</div>}
     {error && <p className="field-error" role="alert">{error}</p>}
     <div className="cn-foot"><button type="button" className="btn btn-secondary" onClick={onClose} disabled={busy}>Cancel</button>
       <button className="btn btn-primary" disabled={busy || !pick || pick === current} aria-busy={busy || undefined}>{busy ? 'Connecting…' : 'Connect'}</button></div>

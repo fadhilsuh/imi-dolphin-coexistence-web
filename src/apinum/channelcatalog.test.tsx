@@ -63,6 +63,31 @@ describe('Number page → Catalog', () => {
     expect(screen.getByRole('dialog')).toBeTruthy();
   });
 
+  it('does not offer a catalog held in 3Dolphins’ business', async () => {
+    stub({ [`GET ${PATH}/catalog`]: { catalog: { id: '61579931024', name: 'Spare Parts' }, wabaId: 'W1' },
+      'GET /api/console/networks/n1/commerce/meta-catalogs': { ...CATALOGS, source: 'client', rows: [...CATALOGS.rows, { id: '1152743640737974', name: 'Forge New Catalog', vertical: 'commerce', productCount: 1, sharedBy: null, hosted: true }] } });
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
+    const forge = (await screen.findByRole('radio', { name: /Forge New Catalog/ })) as HTMLButtonElement;
+    expect(forge.disabled).toBe(true);
+    expect(forge.textContent).toMatch(/In 3Dolphins’ business: Meta doesn’t connect it/);
+    expect(((screen.getByRole('radio', { name: /Accessories/ })) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('reads the number’s catalog again when the old one could not be put back', async () => {
+    let lost = false;
+    stub({ [`GET ${PATH}/catalog`]: () => json(200, { catalog: lost ? null : { id: '61579931024', name: 'Spare Parts' }, wabaId: 'W1' }),
+      'GET /api/console/networks/n1/commerce/meta-catalogs': CATALOGS,
+      [`PUT ${PATH}/catalog`]: () => { lost = true; return json(502, { error: { code: 'catalog_lost', message: 'The catalog was not connected on Meta. Spare Parts could not be put back, so no catalog is connected to this number now.' } }); } });
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
+    fireEvent.click(await screen.findByRole('radio', { name: /Accessories/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/no catalog is connected to this number now/);
+    expect(await screen.findByText(/No catalog is connected, so products can’t be sent/)).toBeTruthy();
+    expect(calls.filter((c) => c.method === 'GET' && c.url === `${PATH}/catalog`).length).toBe(2);
+  });
+
   it('an admin removes it after confirming', async () => {
     stub({ [`GET ${PATH}/catalog`]: { catalog: { id: '61579931024', name: 'Spare Parts' }, wabaId: 'W1' }, [`DELETE ${PATH}/catalog`]: { catalog: null, wabaId: 'W1' } });
     show();
