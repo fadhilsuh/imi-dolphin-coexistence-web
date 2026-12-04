@@ -53,3 +53,22 @@ describe('Number page → Allow catalogs', () => {
     expect(screen.queryByRole('button', { name: 'Allow catalogs' })).toBeNull();
   });
 });
+
+describe('Number page → a number another channel still holds', () => {
+  it('says so in 3Dolphins’ words, not as Meta’s, and offers Try again', async () => {
+    const reason = 'This number is already in 3Dolphins as “Support line” (connected). Disconnect that one in Settings, then press Try again here.';
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      const method = init?.method || 'GET';
+      if (method === 'GET' && url.startsWith(`${PATH}?`)) return json(200, { ...channel, state: 'failed', shared: true, failedStep: 'number_in_use', failedReason: reason });
+      if (method === 'GET' && url === `${PATH}/catalog`) return json(200, { catalog: null, wabaId: 'W1' });
+      if (url.endsWith('/settings')) return json(200, { sendingSystem: 'srm', sharedNumbers: true });
+      return json(404, {});
+    }));
+    show();
+    expect(await screen.findByText('Connecting stopped at saving the number in 3Dolphins.')).toBeTruthy();
+    expect(screen.getByText(reason, { exact: false })).toBeTruthy();
+    expect(screen.queryByText(/Meta said/)).toBeNull();
+    expect(screen.getByText('Shared with another partner')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  });
+});

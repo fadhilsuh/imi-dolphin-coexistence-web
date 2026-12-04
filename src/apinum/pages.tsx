@@ -32,7 +32,7 @@ const TIER: Record<string, string> = { TIER_50: '50 customers a day', TIER_250: 
 const STEP: Record<string, string> = {
   token_exchanged: 'Meta sign-in', assets_received: 'reading the WhatsApp account', su_assigned: 'giving 3Dolphins access', credit_shared: 'sharing the credit line',
   subscribed: 'subscribing to messages', registered: 'registering the number', callback_set: 'pointing the number’s messages to 3Dolphins',
-  callback_on_account: 'pointing 3Dolphins’ messages to 3Dolphins', failed: 'Meta signup',
+  callback_on_account: 'pointing 3Dolphins’ messages to 3Dolphins', number_in_use: 'saving the number in 3Dolphins', failed: 'Meta signup',
 };
 /** Meta's window closed without a code: its own words when it reported an error (Embedded Signup v4 ERROR), else try again. */
 const closedText = (reason?: string) => reason ? `Meta stopped the signup: ${reason} Press the button to try again.` : 'Meta’s window closed before the end. Press the button to try again.';
@@ -229,7 +229,7 @@ export function ChannelPage() {
         <button className="btn btn-secondary btn-danger" onClick={() => setDialog('disconnect')}>Disconnect</button></div>}
     </header>
     {c.state === 'connecting' && <p className="alert alert-info"><Icon name="clock" />Connecting is not finished: Meta’s window was closed, or the page was left before the end.</p>}
-    {c.state === 'failed' && <p className="alert alert-danger"><Icon name="alert" /><span><strong>Connecting stopped at {STEP[c.failedStep || ''] || c.failedStep}.</strong>{c.failedReason && <> Meta said: {c.failedReason}</>}</span></p>}
+    {c.state === 'failed' && <p className="alert alert-danger"><Icon name="alert" /><span><strong>Connecting stopped at {STEP[c.failedStep || ''] || c.failedStep}.</strong>{c.failedReason && <> {c.failedStep === 'number_in_use' ? c.failedReason : `Meta said: ${c.failedReason}`}</>}</span></p>}
     {c.state === 'connected' && c.nameStatus === 'DECLINED' && <p className="alert alert-warning"><Icon name="alert" />Meta declined the display name “{c.verifiedName}”. Customers see the number instead. Change it in WhatsApp Manager.</p>}
     {c.state === 'connected' && (c.quality === 'YELLOW' || c.quality === 'RED') && <p className="alert alert-warning"><Icon name="alert" />Quality rating is {QUALITY[c.quality].toLowerCase()}. If it stays low, Meta lowers the messaging limit or restricts the number.</p>}
 
